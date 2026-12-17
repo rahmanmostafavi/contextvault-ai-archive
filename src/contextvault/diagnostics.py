@@ -50,7 +50,7 @@ def _valid_timestamp(value: Any) -> bool:
     if not candidate:
         return True
     try:
-        datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+        datetime.fromisoformat(candidate)
         return True
     except ValueError:
         return False
