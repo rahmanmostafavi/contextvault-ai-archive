@@ -114,14 +114,14 @@ def convert(
         raise typer.Exit(code=1)
     normalized_format = output_format.lower()
     if normalized_format == "markdown":
-        written = export_markdown(conversations, output)
+        export_markdown(conversations, output)
         destination = output
     elif normalized_format == "html":
-        written = export_html(conversations, output)
+        export_html(conversations, output)
         destination = output
     elif normalized_format == "json":
         target = output if output.suffix.lower() == ".json" else output.with_suffix(".json")
-        written = [export_json(conversations, target)]
+        export_json(conversations, target)
         destination = target
     else:
         console.print("[red]Unsupported format. Choose markdown, html, or json.[/red]")
