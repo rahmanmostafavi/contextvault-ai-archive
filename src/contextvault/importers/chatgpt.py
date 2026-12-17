@@ -100,6 +100,7 @@ def _attachment_references(value: Any) -> list[str]:
     visit(value)
     return references
 
+
 def import_chatgpt(path: Path) -> list[Conversation]:
     """Load ChatGPT's conversations.json export, including its message-node mapping."""
     with path.open("r", encoding="utf-8-sig") as file:
