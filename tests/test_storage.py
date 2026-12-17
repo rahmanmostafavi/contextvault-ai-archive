@@ -140,3 +140,26 @@ def test_restore_rejects_non_contextvault_database(tmp_path: Path) -> None:
         connection.execute("CREATE TABLE unrelated (value TEXT)")
     with pytest.raises(ValueError, match="schema version"):
         ArchiveStore.restore_from(invalid, tmp_path / "restored.sqlite3")
+
+
+def test_clear_archive_removes_conversations_tags_and_attachment_blobs(tmp_path: Path) -> None:
+    store = ArchiveStore(tmp_path / "archive.sqlite3")
+    conversation = sample_conversation()
+    conversation.messages[0].attachments = ["report.pdf"]
+    store.import_conversations([conversation])
+    summary = store.list_conversations()[0]
+    store.set_category(summary.database_id, "Work")
+    store.set_tags(summary.database_id, ["Important"])
+    attachment = tmp_path / "report.pdf"
+    attachment.write_bytes(b"synthetic attachment")
+    store.add_attachment(attachment, "chatgpt", "conv-1", 0)
+
+    store.clear_archive()
+
+    assert store.counts() == (0, 0)
+    assert store.list_sources() == []
+    assert store.list_categories() == []
+    assert store.list_tags() == []
+    assert store.list_attachments() == []
+    assert store.search("FTS5") == []
+    assert store.verify() == []
