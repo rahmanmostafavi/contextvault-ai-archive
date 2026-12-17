@@ -416,20 +416,45 @@ class ContextVaultWindow(QMainWindow):
         )
         if not filename:
             return
-        ordinal, accepted = QInputDialog.getInt(
-            self,
-            "Choose message",
-            f"Zero-based message position (0–{len(messages) - 1}):",
-            value=0,
-            minValue=0,
-            maxValue=len(messages) - 1,
+        selected_reference: str | None = None
+        references = self.store.list_attachment_references(
+            summary.source, summary.external_id
         )
-        if not accepted:
-            return
-        try:
-            added = self.store.add_attachment(
-                Path(filename), summary.source, summary.external_id, ordinal
+        if references:
+            options = [
+                f"Message {item.message_ordinal} · {item.display_name} · {item.status}"
+                for item in references
+            ]
+            selected, accepted = QInputDialog.getItem(
+                self, "Link file to reference", "Select the exact export reference:",
+                options, 0, False,
             )
+            if not accepted:
+                return
+            selected_index = options.index(selected)
+            selected_reference = references[selected_index].reference_value
+            ordinal = references[selected_index].message_ordinal
+        else:
+            ordinal, accepted = QInputDialog.getInt(
+                self,
+                "Choose message",
+                f"Zero-based message position (0–{len(messages) - 1}):",
+                value=0,
+                minValue=0,
+                maxValue=len(messages) - 1,
+            )
+            if not accepted:
+                return
+        try:
+            if selected_reference is not None:
+                added = self.store.link_attachment_to_reference(
+                    Path(filename), summary.source, summary.external_id,
+                    ordinal, selected_reference,
+                )
+            else:
+                added = self.store.add_attachment(
+                    Path(filename), summary.source, summary.external_id, ordinal
+                )
         except (OSError, ValueError, sqlite3.Error) as exc:
             QMessageBox.warning(self, "Could not store attachment", str(exc))
             return
