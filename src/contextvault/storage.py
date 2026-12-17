@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any
 
 from contextvault.models import Conversation
 
@@ -108,7 +109,7 @@ class ArchiveStore:
     def import_conversations(self, conversations: Iterable[Conversation]) -> int:
         """Insert or replace conversations atomically; return imported conversation count."""
         items = list(conversations)
-        with self._connect() as connection:
+        with self._connection() as connection:
             for conversation in items:
                 connection.execute(
                     """
