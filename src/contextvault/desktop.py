@@ -611,7 +611,7 @@ class ContextVaultWindow(QMainWindow):
             for paragraph in paragraphs:
                 escaped = html.escape(paragraph)
                 first_strong = next((char for char in paragraph if char.isalpha()), "")
-                direction = "rtl" if first_strong and "\\u0590" <= first_strong <= "\\u08ff" else "ltr"
+                direction = "rtl" if first_strong and "\u0590" <= first_strong <= "\u08ff" else "ltr"
                 alignment = "right" if direction == "rtl" else "left"
                 rendered_paragraphs.append(
                     f'<p dir="{direction}" style="text-align:{alignment};unicode-bidi:plaintext">{escaped}</p>'
