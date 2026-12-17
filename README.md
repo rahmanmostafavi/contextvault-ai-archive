@@ -4,7 +4,7 @@
 
 ContextVault is a privacy-first toolkit for importing, normalizing, storing, searching, and exporting AI conversation archives. It is designed to preserve personal knowledge independently of any AI platform.
 
-> Early development — Claude and ChatGPT import, local SQLite persistence, and FTS5 search are implemented. Desktop UI, broader export formats, and richer import diagnostics remain in progress.
+> Early development — Claude and ChatGPT import, local SQLite persistence, FTS5 search, and Markdown/HTML/JSON export are implemented. Desktop UI, broader import diagnostics, and additional platform adapters remain in progress.
 
 ## Current capabilities
 
@@ -13,7 +13,7 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 - Normalize conversations into a platform-independent format
 - Store conversations and messages in a local SQLite database
 - Search message content locally with SQLite FTS5
-- Export conversations to Markdown
+- Export to Markdown, standalone HTML, or versioned normalized JSON
 - Command-line interface for inspection, import, search, and conversion
 - No cloud upload; data stays on your machine
 
@@ -26,7 +26,9 @@ uv sync --extra dev
 uv run contextvault inspect path/to/conversations.json
 uv run contextvault import path/to/conversations.json
 uv run contextvault search "project planning"
-uv run contextvault convert path/to/conversations.json --output ./archive
+uv run contextvault convert path/to/conversations.json --format markdown --output ./markdown-export
+uv run contextvault convert path/to/conversations.json --format html --output ./html-export
+uv run contextvault convert path/to/conversations.json --format json --output ./archive.json
 uv run pytest
 ```
 
@@ -38,6 +40,8 @@ uv run contextvault search "meeting notes" --database ./my-archive.sqlite3
 ```
 
 The search command supports SQLite FTS5 query syntax. Imported conversations are identified by their source platform and external conversation ID; importing the same conversation again replaces its stored messages rather than creating duplicates.
+
+JSON export uses a versioned ContextVault schema and preserves normalized message metadata and attachment names. HTML export creates self-contained files and escapes imported content before rendering.
 
 ## Security
 
