@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
+
 @dataclass(slots=True)
 class Message:
     role: str
@@ -8,6 +9,7 @@ class Message:
     created_at: str | None = None
     attachments: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
+
 
 @dataclass(slots=True)
 class Conversation:
