@@ -16,6 +16,25 @@ _SCHEMA_VERSION = 1
 
 
 @dataclass(slots=True, frozen=True)
+class ConversationSummary:
+    database_id: int
+    external_id: str
+    source: str
+    title: str
+    created_at: str | None
+    updated_at: str | None
+    message_count: int
+
+
+@dataclass(slots=True, frozen=True)
+class StoredMessage:
+    role: str
+    content: str
+    created_at: str | None
+    attachments: list[str]
+
+
+@dataclass(slots=True, frozen=True)
 class SearchResult:
     conversation_id: str
     source: str
@@ -251,6 +270,76 @@ class ArchiveStore:
                     f"expected {_SCHEMA_VERSION}"
                 )
         return issues
+
+    def list_conversations(self, limit: int = 500) -> list[ConversationSummary]:
+        """Return recent conversations with message counts."""
+        if not 1 <= limit <= 5000:
+            raise ValueError("Conversation limit must be between 1 and 5000.")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT c.id AS database_id, c.external_id, c.source, c.title,
+                       c.created_at, c.updated_at, COUNT(m.id) AS message_count
+                FROM conversations AS c
+                LEFT JOIN messages AS m ON m.conversation_id = c.id
+                GROUP BY c.id
+                ORDER BY COALESCE(c.updated_at, c.created_at, c.imported_at) DESC,
+                         c.id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [ConversationSummary(**dict(row)) for row in rows]
+
+    def get_conversation(self, database_id: int) -> tuple[ConversationSummary, list[StoredMessage]] | None:
+        """Fetch one conversation and its messages in their original order."""
+        with self._connection() as connection:
+            row = connection.execute(
+                """
+                SELECT c.id AS database_id, c.external_id, c.source, c.title,
+                       c.created_at, c.updated_at, COUNT(m.id) AS message_count
+                FROM conversations AS c
+                LEFT JOIN messages AS m ON m.conversation_id = c.id
+                WHERE c.id = ?
+                GROUP BY c.id
+                """,
+                (database_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            messages = connection.execute(
+                """
+                SELECT role, content, created_at, attachments_json
+                FROM messages
+                WHERE conversation_id = ?
+                ORDER BY ordinal
+                """,
+                (database_id,),
+            ).fetchall()
+        summary = ConversationSummary(**dict(row))
+        stored = [
+            StoredMessage(
+                role=item["role"],
+                content=item["content"],
+                created_at=item["created_at"],
+                attachments=json.loads(item["attachments_json"]),
+            )
+            for item in messages
+        ]
+        return summary, stored
+
+    def get_conversation_by_external_id(
+        self, source: str, external_id: str
+    ) -> tuple[ConversationSummary, list[StoredMessage]] | None:
+        """Fetch a conversation using its platform and original export ID."""
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT id FROM conversations WHERE source = ? AND external_id = ?",
+                (source, external_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return self.get_conversation(row["id"])
 
     def counts(self) -> tuple[int, int]:
         """Return (conversation_count, message_count)."""
