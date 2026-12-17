@@ -59,7 +59,7 @@ def test_failed_import_rolls_back_transaction(tmp_path: Path) -> None:
         conversation_id="bad",
         title="Bad",
         source="claude",
-        messages=[Message(role="assistant", content="x" * 100)],
+        messages=[Message(role="assistant", content="x")],
     )
     with sqlite3.connect(store.path) as connection:
         connection.execute(
