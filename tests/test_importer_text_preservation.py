@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from contextvault.importers.chatgpt import import_chatgpt
 from contextvault.importers.claude import import_claude
+from contextvault.importers.chatgpt import import_chatgpt
 
 
 UNSUPPORTED_PLACEHOLDER = "This block is not supported on your current device yet."
