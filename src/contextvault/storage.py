@@ -17,7 +17,7 @@ from typing import Any
 
 from contextvault.models import Conversation
 
-_SCHEMA_VERSION = 4
+_SCHEMA_VERSION = 5
 
 
 @dataclass(slots=True, frozen=True)
@@ -205,6 +205,53 @@ class ArchiveStore:
                     PRAGMA user_version = 4;
                     """
                 )
+
+            current_version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if current_version == 4:
+                connection.executescript(
+                    """
+                    CREATE TABLE attachment_references (
+                        id INTEGER PRIMARY KEY,
+                        conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                        message_ordinal INTEGER NOT NULL CHECK(message_ordinal >= 0),
+                        reference_value TEXT NOT NULL,
+                        display_name TEXT NOT NULL,
+                        metadata_json TEXT NOT NULL DEFAULT '{}',
+                        UNIQUE(conversation_id, message_ordinal, reference_value)
+                    );
+                    CREATE INDEX idx_attachment_references_message
+                        ON attachment_references(conversation_id, message_ordinal);
+                    CREATE TABLE attachment_reference_blobs (
+                        reference_id INTEGER NOT NULL REFERENCES attachment_references(id) ON DELETE CASCADE,
+                        sha256 TEXT NOT NULL REFERENCES attachment_blobs(sha256) ON DELETE CASCADE,
+                        linked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY(reference_id, sha256)
+                    );
+                    PRAGMA user_version = 5;
+                    """
+                )
+                rows = connection.execute(
+                    """SELECT c.id AS conversation_id, c.source, m.ordinal, m.attachments_json
+                       FROM conversations c JOIN messages m ON m.conversation_id = c.id"""
+                ).fetchall()
+                for row in rows:
+                    try:
+                        values = json.loads(row["attachments_json"])
+                    except (TypeError, json.JSONDecodeError):
+                        continue
+                    if not isinstance(values, list):
+                        continue
+                    for value in values:
+                        if not isinstance(value, str) or not value.strip():
+                            continue
+                        cleaned = value.strip()
+                        display = cleaned.split(":", 1)[-1] if cleaned.startswith("file_uuid:") else cleaned
+                        connection.execute(
+                            """INSERT OR IGNORE INTO attachment_references
+                               (conversation_id, message_ordinal, reference_value, display_name)
+                               VALUES (?, ?, ?, ?)""",
+                            (row["conversation_id"], row["ordinal"], cleaned, display),
+                        )
 
     @staticmethod
     def _json(value: Any) -> str:
