@@ -7,9 +7,9 @@ from rich.console import Console
 from rich.table import Table
 
 from contextvault import __version__
+from contextvault.diagnostics import inspect_import
 from contextvault.exporters.html import export_html
 from contextvault.exporters.json_archive import export_json
-from contextvault.diagnostics import inspect_import
 from contextvault.exporters.markdown import export_markdown
 from contextvault.importers import import_archive
 from contextvault.storage import ArchiveStore
