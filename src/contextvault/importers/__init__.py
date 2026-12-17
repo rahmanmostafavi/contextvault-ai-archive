@@ -2,12 +2,14 @@ import json
 from pathlib import Path
 from typing import Any
 
+from contextvault.models import Conversation
+
 from .chatgpt import import_chatgpt
 from .claude import import_claude
 from .generic_json import import_json
 
 
-def import_archive(path: Path):
+def import_archive(path: Path) -> list[Conversation]:
     """Detect a supported export format and import its conversations."""
     with path.open("r", encoding="utf-8-sig") as file:
         data: Any = json.load(file)
