@@ -390,7 +390,8 @@ class ArchiveStore:
                 raise ValueError(f"Conversation {database_id} does not exist.")
 
     def set_tags(self, database_id: int, tags: Iterable[str]) -> None:
-        normalized = list(dict.fromkeys(value.strip() for value in tags if value.strip()))
+        normalized_by_key = {value.strip().casefold(): value.strip() for value in tags if value.strip()}
+        normalized = list(normalized_by_key.values())
         with self._connection() as connection:
             exists = connection.execute("SELECT 1 FROM conversations WHERE id = ?", (database_id,)).fetchone()
             if exists is None:
