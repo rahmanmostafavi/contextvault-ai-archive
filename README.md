@@ -19,6 +19,8 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 - Export to Markdown, standalone HTML, or versioned normalized JSON, with lossless ContextVault JSON re-import
 - PySide6 desktop interface for importing, browsing, searching, and exporting
 - Pre-import diagnostics for detected/skipped conversations, messages, attachment references, invalid timestamps, and duplicate IDs
+- Binary attachment storage in SQLite with SHA-256 content addressing, cross-message deduplication, safe export filenames, and MIME/size metadata
+- Attachment bytes are included automatically in SQLite backup/restore; stored attachments can be listed and exported independently
 - Command-line interface for inspection, import, search, verification, backup, restore, and conversion
 - Verified SQLite backup and restore commands using SQLite's online backup API
 - No cloud upload; data stays on your machine
@@ -42,7 +44,7 @@ uv sync --extra desktop --extra dev
 uv run contextvault-desktop
 ```
 
-The desktop app supports background import, recent-conversation browsing, full-text search, message viewing, category and tag editing, source/category/tag filters, and Markdown/HTML/JSON export. Existing version 1 and version 2 databases are migrated automatically to the current schema without deleting conversations. Re-importing an identical conversation is a no-op; changed conversations are updated while user-assigned categories and tags are retained. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
+The desktop app supports background import, recent-conversation browsing, full-text search, message viewing, category and tag editing, source/category/tag filters, and Markdown/HTML/JSON export. Existing version 1, 2, and 3 databases are migrated automatically to schema version 4 without deleting conversations. Re-importing an identical conversation is a no-op; changed conversations are updated while user-assigned categories and tags are retained. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
 
 ```bash
 uv sync --extra dev
@@ -50,6 +52,9 @@ uv run contextvault inspect path/to/conversations.json  # Read-only diagnostics;
 uv run contextvault import path/to/conversations.json
 uv run contextvault search "project planning"
 uv run contextvault verify
+uv run contextvault attach ./report.pdf --source chatgpt --conversation-id CONVERSATION_ID --message-ordinal 0
+uv run contextvault attachments
+uv run contextvault export-attachments ./attachments-export
 uv run contextvault convert path/to/conversations.json --format markdown --output ./markdown-export
 uv run contextvault convert path/to/conversations.json --format html --output ./html-export
 uv run contextvault convert path/to/conversations.json --format json --output ./archive.json
@@ -65,7 +70,7 @@ uv run contextvault search "meeting notes" --database ./my-archive.sqlite3
 
 The search command supports SQLite FTS5 query syntax. Imported conversations are identified by their source platform and external conversation ID. Content fingerprints avoid rewriting identical conversations; changed exports update the matching record without creating duplicates.
 
-JSON export uses a versioned ContextVault schema and preserves normalized message metadata and attachment names. ContextVault can re-import its own JSON format without losing the original source platform or normalized metadata. HTML export creates self-contained files and escapes imported content before rendering.
+Binary files can be added to a specific message with the `attach` command. The archive stores file bytes in SQLite, deduplicates identical content by SHA-256, records MIME type and size, and exports files under content-hash filenames. Each file is limited to 100 MiB by default. These binary files are included in normal archive backups and restores. Platform JSON import currently preserves attachment references/names but does not automatically locate and ingest the original binary files.\n\nJSON export uses a versioned ContextVault schema and preserves normalized message metadata and attachment names. ContextVault can re-import its own JSON format without losing the original source platform or normalized metadata. HTML export creates self-contained files and escapes imported content before rendering.
 
 ## Security
 
