@@ -1,0 +1,50 @@
+name: Build Windows Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-windows:
+    name: Build Windows desktop bundle
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install desktop and packaging dependencies
+        run: uv sync --extra desktop --extra packaging --extra dev
+
+      - name: Run tests
+        run: uv run pytest
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Build executable bundle
+        run: uv run pyinstaller --noconfirm --clean --windowed --name ContextVault --paths src src/contextvault/desktop.py
+
+      - name: Package bundle
+        shell: pwsh
+        run: Compress-Archive -Path dist/ContextVault -DestinationPath ContextVault-Windows.zip -Force
+
+      - name: Upload Windows bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ContextVault-Windows
+          path: ContextVault-Windows.zip
+          if-no-files-found: error
+          retention-days: 14
