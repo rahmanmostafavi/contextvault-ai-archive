@@ -265,7 +265,7 @@ class ContextVaultWindow(QMainWindow):
         )
         for summary in summaries:
             item = QListWidgetItem(
-                f"{summary.title}\\n{summary.source.upper()}  ·  "
+                f"{summary.title}\n{summary.source.upper()}  ·  "
                 f"{summary.message_count} messages"
             )
             item.setData(Qt.ItemDataRole.UserRole, (summary.source, summary.external_id))
@@ -275,7 +275,11 @@ class ContextVaultWindow(QMainWindow):
             f"{len(summaries):,} shown  ·  {conversation_count:,} total  ·  "
             f"{message_count:,} messages"
         )
-        filtered = any((self.source_filter.currentData(), self.category_filter.currentData(), self.tag_filter.currentData()))
+        filtered = any((
+            self.source_filter.currentData(),
+            self.category_filter.currentData(),
+            self.tag_filter.currentData(),
+        ))
         self.results_label.setText("Filtered conversations" if filtered else "Recent conversations")
         self.statusBar().showMessage(f"Archive loaded · {self.database}")
 
@@ -304,7 +308,9 @@ class ContextVaultWindow(QMainWindow):
             return
         summary, _messages = found
         category, accepted = QInputDialog.getText(
-            self, "Conversation category", "Category (leave blank to clear):",
+            self,
+            "Conversation category",
+            "Category (leave blank to clear):",
             text=summary.category or "",
         )
         if accepted:
@@ -317,7 +323,9 @@ class ContextVaultWindow(QMainWindow):
             return
         tags = ", ".join(self.store.get_tags(self.current_database_id))
         value, accepted = QInputDialog.getText(
-            self, "Conversation tags", "Comma-separated tags (blank to clear):",
+            self,
+            "Conversation tags",
+            "Comma-separated tags (blank to clear):",
             text=tags,
         )
         if accepted:
@@ -327,6 +335,7 @@ class ContextVaultWindow(QMainWindow):
             )
             self._update_conversation_metadata()
             self.refresh_conversations()
+
     def import_archive(self) -> None:
         if self.import_worker is not None and self.import_worker.isRunning():
             return
