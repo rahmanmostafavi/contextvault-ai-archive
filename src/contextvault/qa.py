@@ -13,7 +13,7 @@ from contextvault.semantic import semantic_search
 
 def invalid_citations(answer: str, retrieved_count: int) -> list[int]:
     """Return citation numbers that do not map to retrieved excerpts."""
-    cited = {int(number) for number in re.findall(r"(?<!\\w)\\[(\\d+)\\]", answer)}
+    cited = {int(number) for number in re.findall(r"(?<!\w)\[(\d+)\]", answer)}
     return sorted(number for number in cited if number < 1 or number > retrieved_count)
 
 
