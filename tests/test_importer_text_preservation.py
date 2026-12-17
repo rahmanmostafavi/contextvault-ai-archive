@@ -1,5 +1,5 @@
-import json
 from pathlib import Path
+import json
 
 from contextvault.importers.chatgpt import import_chatgpt
 from contextvault.importers.claude import import_claude
