@@ -284,7 +284,10 @@ class ArchiveStore:
                     updated += 1
 
                 old_messages = connection.execute(
-                    "SELECT id FROM messages WHERE conversation_id = ?",
+                    """
+                    SELECT id, ordinal, role, content
+                    FROM messages WHERE conversation_id = ?
+                    """,
                     (db_conversation_id,),
                 ).fetchall()
                 if old_messages:
@@ -292,15 +295,31 @@ class ArchiveStore:
                         "DELETE FROM message_search WHERE message_id = ?",
                         [(str(message["id"]),) for message in old_messages],
                     )
+                    stale_attachment_ordinals = [
+                        message["ordinal"]
+                        for message in old_messages
+                        if message["ordinal"] >= len(conversation.messages)
+                        or (
+                            message["role"],
+                            message["content"],
+                        )
+                        != (
+                            conversation.messages[message["ordinal"]].role,
+                            conversation.messages[message["ordinal"]].content,
+                        )
+                    ]
+                    connection.executemany(
+                        """
+                        DELETE FROM message_attachments
+                        WHERE conversation_id = ? AND message_ordinal = ?
+                        """,
+                        [
+                            (db_conversation_id, ordinal)
+                            for ordinal in stale_attachment_ordinals
+                        ],
+                    )
                 connection.execute(
                     "DELETE FROM messages WHERE conversation_id = ?", (db_conversation_id,)
-                )
-                connection.execute(
-                    """
-                    DELETE FROM message_attachments
-                    WHERE conversation_id = ? AND message_ordinal >= ?
-                    """,
-                    (db_conversation_id, len(conversation.messages)),
                 )
                 connection.execute(
                     """
