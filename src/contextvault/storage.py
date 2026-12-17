@@ -12,7 +12,7 @@ from typing import Any
 
 from contextvault.models import Conversation
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 
 
 @dataclass(slots=True, frozen=True)
@@ -24,6 +24,7 @@ class ConversationSummary:
     created_at: str | None
     updated_at: str | None
     message_count: int
+    category: str | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -84,6 +85,7 @@ class ArchiveStore:
                         source TEXT NOT NULL,
                         external_id TEXT NOT NULL,
                         title TEXT NOT NULL,
+                        category TEXT,
                         created_at TEXT,
                         updated_at TEXT,
                         metadata_json TEXT NOT NULL DEFAULT '{}',
@@ -117,7 +119,28 @@ class ArchiveStore:
                         tokenize='unicode61'
                     );
 
-                    PRAGMA user_version = 1;
+                    CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE);
+                    CREATE TABLE conversation_tags (
+                        conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                        tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+                        PRIMARY KEY(conversation_id, tag_id)
+                    );
+                    CREATE INDEX idx_conversations_category ON conversations(category);
+                    PRAGMA user_version = 2;
+                    """
+                )
+            elif version == 1:
+                connection.executescript(
+                    """
+                    ALTER TABLE conversations ADD COLUMN category TEXT;
+                    CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE);
+                    CREATE TABLE conversation_tags (
+                        conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                        tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+                        PRIMARY KEY(conversation_id, tag_id)
+                    );
+                    CREATE INDEX idx_conversations_category ON conversations(category);
+                    PRAGMA user_version = 2;
                     """
                 )
 
@@ -340,6 +363,43 @@ class ArchiveStore:
         if row is None:
             return None
         return self.get_conversation(row["id"])
+
+    def set_category(self, database_id: int, category: str | None) -> None:
+        normalized = category.strip() if category else None
+        with self._connection() as connection:
+            cursor = connection.execute(
+                "UPDATE conversations SET category = ? WHERE id = ?",
+                (normalized or None, database_id),
+            )
+            if cursor.rowcount == 0:
+                raise ValueError(f"Conversation {database_id} does not exist.")
+
+    def set_tags(self, database_id: int, tags: Iterable[str]) -> None:
+        normalized = list(dict.fromkeys(value.strip() for value in tags if value.strip()))
+        with self._connection() as connection:
+            exists = connection.execute("SELECT 1 FROM conversations WHERE id = ?", (database_id,)).fetchone()
+            if exists is None:
+                raise ValueError(f"Conversation {database_id} does not exist.")
+            connection.execute("DELETE FROM conversation_tags WHERE conversation_id = ?", (database_id,))
+            for name in normalized:
+                connection.execute("INSERT INTO tags(name) VALUES (?) ON CONFLICT(name) DO NOTHING", (name,))
+                tag_id = connection.execute("SELECT id FROM tags WHERE name = ? COLLATE NOCASE", (name,)).fetchone()["id"]
+                connection.execute("INSERT INTO conversation_tags(conversation_id, tag_id) VALUES (?, ?)", (database_id, tag_id))
+
+    def get_tags(self, database_id: int) -> list[str]:
+        with self._connection() as connection:
+            rows = connection.execute("SELECT t.name FROM tags t JOIN conversation_tags ct ON ct.tag_id = t.id WHERE ct.conversation_id = ? ORDER BY t.name COLLATE NOCASE", (database_id,)).fetchall()
+        return [row["name"] for row in rows]
+
+    def list_categories(self) -> list[str]:
+        with self._connection() as connection:
+            rows = connection.execute("SELECT DISTINCT category FROM conversations WHERE category IS NOT NULL AND category != '' ORDER BY category COLLATE NOCASE").fetchall()
+        return [row["category"] for row in rows]
+
+    def list_tags(self) -> list[tuple[str, int]]:
+        with self._connection() as connection:
+            rows = connection.execute("SELECT t.name, COUNT(ct.conversation_id) AS usage_count FROM tags t LEFT JOIN conversation_tags ct ON ct.tag_id = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE").fetchall()
+        return [(row["name"], row["usage_count"]) for row in rows]
 
     def counts(self) -> tuple[int, int]:
         """Return (conversation_count, message_count)."""
