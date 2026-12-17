@@ -14,12 +14,24 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 - Store conversations and messages in a local SQLite database
 - Search message content locally with SQLite FTS5
 - Export to Markdown, standalone HTML, or versioned normalized JSON, with lossless ContextVault JSON re-import
-- Command-line interface for inspection, import, search, and conversion
+- PySide6 desktop interface for importing, browsing, searching, and exporting
+- Command-line interface for inspection, import, search, verification, and conversion
 - No cloud upload; data stays on your machine
 
 ## Quick start
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+
+### Desktop application (Windows, macOS, Linux)
+
+Install the optional desktop dependency and launch the graphical archive manager:
+
+```bash
+uv sync --extra desktop --extra dev
+uv run contextvault-desktop
+```
+
+The desktop app supports background import, recent-conversation browsing, full-text search, message viewing, and Markdown/HTML/JSON export. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
 
 ```bash
 uv sync --extra dev
