@@ -93,6 +93,26 @@ def search(
 
 
 @app.command()
+def verify(
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+) -> None:
+    """Verify SQLite integrity, foreign keys, and full-text index consistency."""
+    if not database.exists():
+        console.print("[red]Archive database not found.[/red]")
+        raise typer.Exit(code=1)
+    try:
+        issues = ArchiveStore(database).verify()
+    except (OSError, sqlite3.Error, RuntimeError) as exc:
+        console.print(f"[red]Verification failed:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    if issues:
+        for issue in issues:
+            console.print(f"[red]• {issue}[/red]")
+        raise typer.Exit(code=2)
+    console.print("[green]Archive integrity verified. No issues found.[/green]")
+
+
+@app.command()
 def convert(
     input_file: Path = typer.Argument(..., exists=True, readable=True),
     output: Path = typer.Option(Path("contextvault-export"), "--output", "-o"),
