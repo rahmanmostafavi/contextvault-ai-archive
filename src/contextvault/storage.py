@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from collections.abc import Iterable, Iterator
@@ -12,7 +13,18 @@ from typing import Any
 
 from contextvault.models import Conversation
 
-_SCHEMA_VERSION = 2
+_SCHEMA_VERSION = 3
+
+
+@dataclass(slots=True, frozen=True)
+class ImportSummary:
+    added: int
+    updated: int
+    unchanged: int
+
+    @property
+    def processed(self) -> int:
+        return self.added + self.updated + self.unchanged
 
 
 @dataclass(slots=True, frozen=True)
@@ -89,6 +101,7 @@ class ArchiveStore:
                         created_at TEXT,
                         updated_at TEXT,
                         metadata_json TEXT NOT NULL DEFAULT '{}',
+                        content_hash TEXT,
                         imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         UNIQUE(source, external_id)
                     );
@@ -126,13 +139,14 @@ class ArchiveStore:
                         PRIMARY KEY(conversation_id, tag_id)
                     );
                     CREATE INDEX idx_conversations_category ON conversations(category);
-                    PRAGMA user_version = 2;
+                    PRAGMA user_version = 3;
                     """
                 )
             elif version == 1:
                 connection.executescript(
                     """
                     ALTER TABLE conversations ADD COLUMN category TEXT;
+                    ALTER TABLE conversations ADD COLUMN content_hash TEXT;
                     CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE);
                     CREATE TABLE conversation_tags (
                         conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -140,45 +154,90 @@ class ArchiveStore:
                         PRIMARY KEY(conversation_id, tag_id)
                     );
                     CREATE INDEX idx_conversations_category ON conversations(category);
-                    PRAGMA user_version = 2;
+                    PRAGMA user_version = 3;
                     """
                 )
+            elif version == 2:
+                connection.execute("ALTER TABLE conversations ADD COLUMN content_hash TEXT")
+                connection.execute("PRAGMA user_version = 3")
 
     @staticmethod
     def _json(value: Any) -> str:
         return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
 
-    def import_conversations(self, conversations: Iterable[Conversation]) -> int:
-        """Insert or replace conversations atomically; return imported conversation count."""
+    @staticmethod
+    def _conversation_hash(conversation: Conversation) -> str:
+        payload = {
+            "source": conversation.source,
+            "conversation_id": conversation.conversation_id,
+            "title": conversation.title,
+            "created_at": conversation.created_at,
+            "updated_at": conversation.updated_at,
+            "metadata": conversation.metadata,
+            "messages": [
+                {
+                    "role": message.role,
+                    "content": message.content,
+                    "created_at": message.created_at,
+                    "attachments": message.attachments,
+                    "metadata": message.metadata,
+                }
+                for message in conversation.messages
+            ],
+        }
+        canonical = json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def import_conversations(self, conversations: Iterable[Conversation]) -> ImportSummary:
+        """Import atomically and distinguish new, changed, and identical conversations."""
         items = list(conversations)
+        added = updated = unchanged = 0
         with self._connection() as connection:
             for conversation in items:
-                connection.execute(
-                    """
-                    INSERT INTO conversations
-                        (source, external_id, title, created_at, updated_at, metadata_json)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(source, external_id) DO UPDATE SET
-                        title = excluded.title,
-                        created_at = excluded.created_at,
-                        updated_at = excluded.updated_at,
-                        metadata_json = excluded.metadata_json,
-                        imported_at = CURRENT_TIMESTAMP
-                    """,
-                    (
-                        conversation.source,
-                        conversation.conversation_id,
-                        conversation.title,
-                        conversation.created_at,
-                        conversation.updated_at,
-                        self._json(conversation.metadata),
-                    ),
-                )
-                row = connection.execute(
-                    "SELECT id FROM conversations WHERE source = ? AND external_id = ?",
+                digest = self._conversation_hash(conversation)
+                existing = connection.execute(
+                    "SELECT id, content_hash FROM conversations WHERE source = ? AND external_id = ?",
                     (conversation.source, conversation.conversation_id),
                 ).fetchone()
-                db_conversation_id = row["id"]
+                if existing is not None and existing["content_hash"] == digest:
+                    unchanged += 1
+                    continue
+
+                if existing is None:
+                    cursor = connection.execute(
+                        """
+                        INSERT INTO conversations
+                            (source, external_id, title, created_at, updated_at,
+                             metadata_json, content_hash)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            conversation.source, conversation.conversation_id,
+                            conversation.title, conversation.created_at,
+                            conversation.updated_at, self._json(conversation.metadata), digest,
+                        ),
+                    )
+                    db_conversation_id = cursor.lastrowid
+                    added += 1
+                else:
+                    db_conversation_id = existing["id"]
+                    connection.execute(
+                        """
+                        UPDATE conversations
+                        SET title = ?, created_at = ?, updated_at = ?,
+                            metadata_json = ?, content_hash = ?, imported_at = CURRENT_TIMESTAMP
+                        WHERE id = ?
+                        """,
+                        (
+                            conversation.title, conversation.created_at,
+                            conversation.updated_at, self._json(conversation.metadata),
+                            digest, db_conversation_id,
+                        ),
+                    )
+                    updated += 1
+
                 old_messages = connection.execute(
                     "SELECT id FROM messages WHERE conversation_id = ?",
                     (db_conversation_id,),
@@ -189,8 +248,7 @@ class ArchiveStore:
                         [(str(message["id"]),) for message in old_messages],
                     )
                 connection.execute(
-                    "DELETE FROM messages WHERE conversation_id = ?",
-                    (db_conversation_id,),
+                    "DELETE FROM messages WHERE conversation_id = ?", (db_conversation_id,)
                 )
                 for ordinal, message in enumerate(conversation.messages):
                     cursor = connection.execute(
@@ -201,12 +259,8 @@ class ArchiveStore:
                         VALUES (?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
-                            db_conversation_id,
-                            ordinal,
-                            message.role,
-                            message.content,
-                            message.created_at,
-                            self._json(message.attachments),
+                            db_conversation_id, ordinal, message.role, message.content,
+                            message.created_at, self._json(message.attachments),
                             self._json(message.metadata),
                         ),
                     )
@@ -217,15 +271,11 @@ class ArchiveStore:
                         VALUES (?, ?, ?, ?, ?, ?)
                         """,
                         (
-                            conversation.title,
-                            message.role,
-                            message.content,
-                            str(db_conversation_id),
-                            str(cursor.lastrowid),
-                            conversation.source,
+                            conversation.title, message.role, message.content,
+                            str(db_conversation_id), str(cursor.lastrowid), conversation.source,
                         ),
                     )
-        return len(items)
+        return ImportSummary(added=added, updated=updated, unchanged=unchanged)
 
     def search(self, query: str, limit: int = 50) -> list[SearchResult]:
         """Search message text using SQLite FTS5; newest matching messages appear first."""
