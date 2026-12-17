@@ -72,3 +72,30 @@ def test_desktop_displays_stored_binary_attachments(tmp_path: Path) -> None:
     assert "report.txt (14 bytes)" in window.message_view.toPlainText()
     window.close()
     application.processEvents()
+
+
+def test_desktop_loads_conversations_in_pages(tmp_path: Path) -> None:
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    application = QApplication.instance() or QApplication([])
+    database = tmp_path / "desktop-pagination.sqlite3"
+    ArchiveStore(database).import_conversations(
+        [
+            Conversation(
+                conversation_id=f"conversation-{index}",
+                title=f"Conversation {index}",
+                source="chatgpt",
+                messages=[Message(role="user", content=f"Message {index}")],
+            )
+            for index in range(105)
+        ]
+    )
+
+    window = ContextVaultWindow(database)
+    assert window.conversation_list.count() == 100
+    assert window.load_more_button.isVisible()
+    window.load_more_button.click()
+    assert window.conversation_list.count() == 105
+    assert not window.load_more_button.isVisible()
+    assert "105 shown" in window.archive_count.text()
+    window.close()
+    application.processEvents()
