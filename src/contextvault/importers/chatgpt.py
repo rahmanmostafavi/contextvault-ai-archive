@@ -50,9 +50,8 @@ def _ordered_nodes(mapping: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
             return (float(created), 0) if created is not None else (float("inf"), 1)
         except (TypeError, ValueError):
             return (float("inf"), 1)
-    return sorted(enumerate(nodes), key=lambda pair: (sort_key(pair[1]), pair[0])) and [
-        pair[1] for pair in sorted(enumerate(nodes), key=lambda pair: (sort_key(pair[1]), pair[0]))
-    ]
+    ordered = sorted(enumerate(nodes), key=lambda pair: (sort_key(pair[1]), pair[0]))
+    return [node for _, node in ordered]
 
 
 def import_chatgpt(path: Path) -> list[Conversation]:
