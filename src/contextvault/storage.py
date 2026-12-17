@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mimetypes
 import os
+import re
 import sqlite3
 import tempfile
 from collections.abc import Iterable, Iterator
@@ -15,7 +17,7 @@ from typing import Any
 
 from contextvault.models import Conversation
 
-_SCHEMA_VERSION = 3
+_SCHEMA_VERSION = 4
 
 
 @dataclass(slots=True, frozen=True)
@@ -57,6 +59,19 @@ class SearchResult:
     role: str
     content: str
     created_at: str | None
+
+
+@dataclass(slots=True, frozen=True)
+class AttachmentSummary:
+    source: str
+    conversation_id: str
+    conversation_title: str
+    message_ordinal: int
+    original_name: str
+    stored_name: str
+    sha256: str
+    mime_type: str
+    size_bytes: int
 
 
 class ArchiveStore:
@@ -162,6 +177,34 @@ class ArchiveStore:
             elif version == 2:
                 connection.execute("ALTER TABLE conversations ADD COLUMN content_hash TEXT")
                 connection.execute("PRAGMA user_version = 3")
+
+            current_version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if current_version == 3:
+                connection.executescript(
+                    """
+                    CREATE TABLE attachment_blobs (
+                        sha256 TEXT PRIMARY KEY,
+                        stored_name TEXT NOT NULL,
+                        mime_type TEXT NOT NULL,
+                        size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+                        content BLOB NOT NULL,
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    CREATE TABLE message_attachments (
+                        id INTEGER PRIMARY KEY,
+                        conversation_id INTEGER NOT NULL
+                            REFERENCES conversations(id) ON DELETE CASCADE,
+                        message_ordinal INTEGER NOT NULL CHECK(message_ordinal >= 0),
+                        sha256 TEXT NOT NULL
+                            REFERENCES attachment_blobs(sha256) ON DELETE RESTRICT,
+                        original_name TEXT NOT NULL,
+                        UNIQUE(conversation_id, message_ordinal, sha256)
+                    );
+                    CREATE INDEX idx_message_attachments_conversation
+                        ON message_attachments(conversation_id, message_ordinal);
+                    PRAGMA user_version = 4;
+                    """
+                )
 
     @staticmethod
     def _json(value: Any) -> str:
@@ -362,7 +405,7 @@ class ArchiveStore:
                     f"Unsupported backup schema version {version}; "
                     f"expected {_SCHEMA_VERSION}."
                 )
-            required = {"conversations", "messages", "message_search"}
+            required = {\n                "conversations", "messages", "message_search",\n                "attachment_blobs", "message_attachments",\n            }
             tables = {
                 row[0] for row in connection.execute(
                     "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
@@ -372,6 +415,159 @@ class ArchiveStore:
                 raise ValueError("File is not a valid ContextVault archive backup.")
 
         return cls._atomic_database_copy(backup, destination, overwrite)
+
+
+    @staticmethod
+    def _safe_attachment_name(value: str) -> str:
+        name = Path(value).name
+        name = re.sub(r'[<>:"/\\\\|?*\\x00-\\x1f]', "_", name).strip(" .")
+        if not name or name in {".", ".."}:
+            return "attachment"
+        if name.split(".", 1)[0].upper() in {
+            "CON", "PRN", "AUX", "NUL",
+            *(f"COM{index}" for index in range(1, 10)),
+            *(f"LPT{index}" for index in range(1, 10)),
+        }:
+            name = f"_{name}"
+        return name[:180]
+
+    def add_attachment(
+        self,
+        source_path: Path,
+        source: str,
+        external_id: str,
+        message_ordinal: int,
+        *,
+        max_size_bytes: int = 100 * 1024 * 1024,
+    ) -> bool:
+        """Store a file in SQLite and link it to a message. Returns False for duplicates."""
+        source_path = Path(source_path).expanduser().resolve()
+        if not source_path.is_file():
+            raise FileNotFoundError(f"Attachment file not found: {source_path}")
+        if message_ordinal < 0:
+            raise ValueError("Message ordinal must be zero or greater.")
+        size_bytes = source_path.stat().st_size
+        if size_bytes > max_size_bytes:
+            raise ValueError(
+                f"Attachment exceeds the {max_size_bytes}-byte size limit."
+            )
+        content = source_path.read_bytes()
+        digest = hashlib.sha256(content).hexdigest()
+        original_name = self._safe_attachment_name(source_path.name)
+        suffix = Path(original_name).suffix.lower()
+        if not re.fullmatch(r"\\.[a-z0-9]{1,10}", suffix):
+            suffix = ""
+        stored_name = f"{digest}{suffix}"
+        mime_type = mimetypes.guess_type(original_name)[0] or "application/octet-stream"
+
+        with self._connection() as connection:
+            conversation = connection.execute(
+                "SELECT id FROM conversations WHERE source = ? AND external_id = ?",
+                (source, external_id),
+            ).fetchone()
+            if conversation is None:
+                raise ValueError(f"Conversation {source}/{external_id} does not exist.")
+            exists = connection.execute(
+                "SELECT 1 FROM messages WHERE conversation_id = ? AND ordinal = ?",
+                (conversation["id"], message_ordinal),
+            ).fetchone()
+            if exists is None:
+                raise ValueError(
+                    f"Message ordinal {message_ordinal} does not exist in this conversation."
+                )
+            connection.execute(
+                """
+                INSERT INTO attachment_blobs
+                    (sha256, stored_name, mime_type, size_bytes, content)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(sha256) DO NOTHING
+                """,
+                (digest, stored_name, mime_type, size_bytes, content),
+            )
+            cursor = connection.execute(
+                """
+                INSERT INTO message_attachments
+                    (conversation_id, message_ordinal, sha256, original_name)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(conversation_id, message_ordinal, sha256) DO NOTHING
+                """,
+                (conversation["id"], message_ordinal, digest, original_name),
+            )
+            return cursor.rowcount > 0
+
+    def list_attachments(
+        self, source: str | None = None, external_id: str | None = None
+    ) -> list[AttachmentSummary]:
+        """List stored attachments, optionally scoped to one conversation."""
+        filters: list[str] = []
+        params: list[Any] = []
+        if source is not None:
+            filters.append("c.source = ?")
+            params.append(source)
+        if external_id is not None:
+            filters.append("c.external_id = ?")
+            params.append(external_id)
+        where = "WHERE " + " AND ".join(filters) if filters else ""
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT c.source, c.external_id AS conversation_id, c.title AS conversation_title,
+                       ma.message_ordinal, ma.original_name, b.stored_name, b.sha256,
+                       b.mime_type, b.size_bytes
+                FROM message_attachments AS ma
+                JOIN conversations AS c ON c.id = ma.conversation_id
+                JOIN attachment_blobs AS b ON b.sha256 = ma.sha256
+                {where}
+                ORDER BY c.id, ma.message_ordinal, ma.original_name COLLATE NOCASE
+                """,
+                params,
+            ).fetchall()
+        return [AttachmentSummary(**dict(row)) for row in rows]
+
+    def export_attachments(
+        self,
+        output_dir: Path,
+        source: str | None = None,
+        external_id: str | None = None,
+    ) -> list[Path]:
+        """Export stored binary attachments using content-hash filenames."""
+        output_dir = Path(output_dir).expanduser().resolve()
+        output_dir.mkdir(parents=True, exist_ok=True)
+        filters: list[str] = []
+        params: list[Any] = []
+        if source is not None:
+            filters.append("c.source = ?")
+            params.append(source)
+        if external_id is not None:
+            filters.append("c.external_id = ?")
+            params.append(external_id)
+        where = "WHERE " + " AND ".join(filters) if filters else ""
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT DISTINCT b.sha256, b.stored_name, b.content
+                FROM attachment_blobs AS b
+                JOIN message_attachments AS ma ON ma.sha256 = b.sha256
+                JOIN conversations AS c ON c.id = ma.conversation_id
+                {where}
+                ORDER BY b.sha256
+                """,
+                params,
+            ).fetchall()
+        written: list[Path] = []
+        for row in rows:
+            target = output_dir / row["stored_name"]
+            content = row["content"]
+            if target.exists():
+                existing_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+                if existing_hash != row["sha256"]:
+                    raise FileExistsError(
+                        f"Refusing to overwrite an unrelated file: {target}"
+                    )
+            else:
+                target.write_bytes(content)
+            written.append(target)
+        return written
 
     def verify(self) -> list[str]:
         """Check SQLite integrity, foreign keys, and FTS5 index consistency."""
@@ -408,6 +604,25 @@ class ArchiveStore:
                 issues.append(f"Orphaned full-text index entries: {orphaned_index_rows}")
             if missing_index_rows:
                 issues.append(f"Messages missing from full-text index: {missing_index_rows}")
+
+            blob_rows = connection.execute(
+                "SELECT sha256, size_bytes, content FROM attachment_blobs"
+            ).fetchall()
+            for blob in blob_rows:
+                if len(blob["content"]) != blob["size_bytes"]:
+                    issues.append(f"Attachment size mismatch: {blob['sha256']}")
+                if hashlib.sha256(blob["content"]).hexdigest() != blob["sha256"]:
+                    issues.append(f"Attachment hash mismatch: {blob['sha256']}")
+
+            orphaned_blobs = connection.execute(
+                """
+                SELECT COUNT(*) FROM attachment_blobs AS b
+                LEFT JOIN message_attachments AS ma ON ma.sha256 = b.sha256
+                WHERE ma.id IS NULL
+                """
+            ).fetchone()[0]
+            if orphaned_blobs:
+                issues.append(f"Unreferenced attachment blobs: {orphaned_blobs}")
 
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if version != _SCHEMA_VERSION:
