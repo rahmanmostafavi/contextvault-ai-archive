@@ -101,3 +101,42 @@ def test_import_summary_counts_mixed_batch_and_preserves_user_organization(tmp_p
     assert stored[0].title == "Updated title"
     assert store.get_tags(summary.database_id) == ["Important"]
     assert store.get_conversation(summary.database_id)[0].category == "Research"
+
+
+
+def test_backup_and_restore_preserve_archive_and_organization(tmp_path: Path) -> None:
+    database = tmp_path / "archive.sqlite3"
+    backup = tmp_path / "archive-backup.sqlite3"
+    restored = tmp_path / "restored.sqlite3"
+    store = ArchiveStore(database)
+    store.import_conversations([sample_conversation()])
+    summary = store.list_conversations()[0]
+    store.set_category(summary.database_id, "Research")
+    store.set_tags(summary.database_id, ["Important"])
+
+    assert store.backup_to(backup) == backup
+    assert ArchiveStore.restore_from(backup, restored) == restored
+
+    restored_store = ArchiveStore(restored)
+    assert restored_store.counts() == (1, 2)
+    assert restored_store.search("FTS5")[0].conversation_id == "conv-1"
+    restored_summary = restored_store.list_conversations()[0]
+    assert restored_summary.category == "Research"
+    assert restored_store.get_tags(restored_summary.database_id) == ["Important"]
+    assert restored_store.verify() == []
+
+
+def test_backup_refuses_overwrite_without_force(tmp_path: Path) -> None:
+    store = ArchiveStore(tmp_path / "archive.sqlite3")
+    destination = tmp_path / "backup.sqlite3"
+    store.backup_to(destination)
+    with pytest.raises(FileExistsError):
+        store.backup_to(destination)
+
+
+def test_restore_rejects_non_contextvault_database(tmp_path: Path) -> None:
+    invalid = tmp_path / "not-an-archive.sqlite3"
+    with sqlite3.connect(invalid) as connection:
+        connection.execute("CREATE TABLE unrelated (value TEXT)")
+    with pytest.raises(ValueError, match="schema version"):
+        ArchiveStore.restore_from(invalid, tmp_path / "restored.sqlite3")
