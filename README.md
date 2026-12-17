@@ -13,7 +13,7 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 - Normalize conversations into a platform-independent format
 - Store conversations and messages in a local SQLite database
 - Search message content locally with SQLite FTS5
-- Export to Markdown, standalone HTML, or versioned normalized JSON
+- Export to Markdown, standalone HTML, or versioned normalized JSON, with lossless ContextVault JSON re-import
 - Command-line interface for inspection, import, search, and conversion
 - No cloud upload; data stays on your machine
 
@@ -41,7 +41,7 @@ uv run contextvault search "meeting notes" --database ./my-archive.sqlite3
 
 The search command supports SQLite FTS5 query syntax. Imported conversations are identified by their source platform and external conversation ID; importing the same conversation again replaces its stored messages rather than creating duplicates.
 
-JSON export uses a versioned ContextVault schema and preserves normalized message metadata and attachment names. HTML export creates self-contained files and escapes imported content before rendering.
+JSON export uses a versioned ContextVault schema and preserves normalized message metadata and attachment names. ContextVault can re-import its own JSON format without losing the original source platform or normalized metadata. HTML export creates self-contained files and escapes imported content before rendering.
 
 ## Security
 
