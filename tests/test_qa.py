@@ -159,3 +159,44 @@ def test_ask_archive_rejects_invalid_or_empty_ollama_responses(monkeypatch, resp
 def test_ask_archive_validates_input_before_retrieval(question, limit, message) -> None:
     with pytest.raises(ValueError, match=message):
         qa.ask_archive("archive.db", question, limit=limit)
+
+
+
+@pytest.mark.parametrize(
+    "ollama_url",
+    [
+        "https://example.com",
+        "http://192.168.1.20:11434",
+        "http://localhost.example.com:11434",
+        "ftp://127.0.0.1:11434",
+        "http://user:password@127.0.0.1:11434",
+    ],
+)
+def test_ask_archive_rejects_non_local_ollama_urls_before_retrieval(
+    monkeypatch, ollama_url
+) -> None:
+    module = ModuleType("contextvault.semantic")
+    module.semantic_search = lambda *args, **kwargs: pytest.fail(
+        "Retrieval must not run for a non-local endpoint"
+    )
+    monkeypatch.setitem(sys.modules, "contextvault.semantic", module)
+
+    with pytest.raises(ValueError, match="loopback host"):
+        qa.ask_archive("archive.db", "Question?", ollama_url=ollama_url)
+
+
+@pytest.mark.parametrize(
+    "ollama_url",
+    [
+        "http://localhost:11434",
+        "http://127.0.0.1:11434",
+        "http://[::1]:11434",
+    ],
+)
+def test_local_ollama_url_validator_accepts_loopback_hosts(ollama_url) -> None:
+    qa._validate_local_ollama_url(ollama_url)
+
+
+def test_local_ollama_url_validator_rejects_malformed_port() -> None:
+    with pytest.raises(ValueError, match="Invalid Ollama URL"):
+        qa._validate_local_ollama_url("http://127.0.0.1:not-a-port")
