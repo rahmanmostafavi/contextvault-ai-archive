@@ -76,7 +76,7 @@ class ContextVaultWindow(QMainWindow):
         self.current_database_id: int | None = None
         self.current_conversation: Conversation | None = None
         self.import_worker: ImportWorker | None = None
-        self._attachment_tempdir = tempfile.TemporaryDirectory(prefix="contextvault-attachments-")
+        self._attachment_tempdir = tempfile.TemporaryDirectory(\n            prefix="contextvault-attachments-", ignore_cleanup_errors=True\n        )
         self.conversation_page_size = 100
         self.conversation_offset = 0
         self.has_more_conversations = False
@@ -206,7 +206,7 @@ class ContextVaultWindow(QMainWindow):
         self.attachment_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
         self.open_attachment_button = QPushButton("Open attachment")
         self.open_attachment_button.clicked.connect(self.open_selected_attachment)
-        self.attachment_list.itemDoubleClicked.connect(lambda _item: self.open_selected_attachment())
+        self.attachment_list.itemDoubleClicked.connect(\n            lambda _item: self.open_selected_attachment()\n        )
         attachment_row.addWidget(self.attachment_list, 1)
         attachment_row.addWidget(self.open_attachment_button)
         detail_layout.addLayout(attachment_row)
@@ -652,7 +652,7 @@ class ContextVaultWindow(QMainWindow):
     def open_selected_attachment(self) -> None:
         item = self.attachment_list.currentItem()
         if item is None:
-            QMessageBox.information(self, "No attachment selected", "Select a stored attachment first.")
+            QMessageBox.information(\n                self, "No attachment selected", "Select a stored attachment first."\n            )
             return
         attachment = item.data(Qt.ItemDataRole.UserRole)
         try:
