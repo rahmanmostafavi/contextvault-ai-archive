@@ -1,4 +1,5 @@
 from pathlib import Path
+import sqlite3
 
 from contextvault.models import Conversation, Message
 from contextvault.storage import ArchiveStore
@@ -46,3 +47,43 @@ def test_category_can_be_cleared_and_unknown_ids_are_rejected(tmp_path: Path) ->
         assert "does not exist" in str(exc)
     else:
         raise AssertionError("Expected unknown conversation ID to be rejected")
+
+def test_version_one_database_is_migrated_without_losing_conversations(tmp_path: Path) -> None:
+    database = tmp_path / "legacy.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE conversations (
+                id INTEGER PRIMARY KEY,
+                source TEXT NOT NULL,
+                external_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                created_at TEXT,
+                updated_at TEXT,
+                metadata_json TEXT NOT NULL DEFAULT '{}',
+                imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(source, external_id)
+            );
+            CREATE TABLE messages (
+                id INTEGER PRIMARY KEY,
+                conversation_id INTEGER NOT NULL,
+                ordinal INTEGER NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT,
+                attachments_json TEXT NOT NULL DEFAULT '[]',
+                metadata_json TEXT NOT NULL DEFAULT '{}'
+            );
+            INSERT INTO conversations(source, external_id, title)
+            VALUES ('claude', 'legacy-1', 'Legacy conversation');
+            PRAGMA user_version = 1;
+            """
+        )
+
+    store = ArchiveStore(database)
+    summaries = store.list_conversations()
+    assert len(summaries) == 1
+    assert summaries[0].external_id == "legacy-1"
+    assert summaries[0].category is None
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
