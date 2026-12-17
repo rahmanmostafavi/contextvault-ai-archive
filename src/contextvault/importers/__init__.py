@@ -1,3 +1,23 @@
+import json
+from pathlib import Path
+from typing import Any
+
+from .chatgpt import import_chatgpt
+from .claude import import_claude
 from .generic_json import import_json
 
-__all__ = ["import_json"]
+
+def import_archive(path: Path):
+    """Detect a supported export format and import its conversations."""
+    with path.open("r", encoding="utf-8-sig") as file:
+        data: Any = json.load(file)
+    items = data if isinstance(data, list) else data.get("conversations", []) if isinstance(data, dict) else []
+    if isinstance(items, list):
+        if any(isinstance(item, dict) and isinstance(item.get("mapping"), dict) for item in items):
+            return import_chatgpt(path)
+        if any(isinstance(item, dict) and isinstance(item.get("chat_messages"), list) for item in items):
+            return import_claude(path)
+    return import_json(path)
+
+
+__all__ = ["import_archive", "import_chatgpt", "import_claude", "import_json"]
