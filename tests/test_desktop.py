@@ -56,7 +56,13 @@ def test_desktop_displays_stored_binary_attachments(tmp_path: Path) -> None:
                 conversation_id="desktop-attachment",
                 title="Attachment browser",
                 source="claude",
-                messages=[Message(role="user", content="See the attached report.")],
+                messages=[
+                    Message(
+                        role="user",
+                        content="See the attached report.",
+                        attachments=["report.pdf", "file_uuid:claude-file-123"],
+                    )
+                ],
             )
         ]
     )
@@ -70,6 +76,11 @@ def test_desktop_displays_stored_binary_attachments(tmp_path: Path) -> None:
     assert window.attach_button.text() == "Add file"
     assert window.export_attachments_button.text() == "Export files"
     assert "report.txt (14 bytes)" in window.message_view.toPlainText()
+    rendered = window.message_view.toPlainText()
+    assert "Export references (original file not embedded)" in rendered
+    assert "report.pdf" in rendered
+    assert "file_uuid:claude-file-123" in rendered
+    assert "Stored in archive: report.txt (14 bytes)" in rendered
     window.close()
     application.processEvents()
 
