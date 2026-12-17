@@ -320,14 +320,16 @@ class ArchiveStore:
         os.close(descriptor)
         temporary = Path(temporary_name)
         try:
-            with closing(sqlite3.connect(source_path, timeout=30)) as source:
-                with closing(sqlite3.connect(temporary, timeout=30)) as target:
-                    source.backup(target)
-                    integrity = target.execute("PRAGMA integrity_check").fetchone()[0]
-                    if integrity != "ok":
-                        raise sqlite3.DatabaseError(
-                            f"Database copy failed integrity check: {integrity}"
-                        )
+            with (
+                closing(sqlite3.connect(source_path, timeout=30)) as source,
+                closing(sqlite3.connect(temporary, timeout=30)) as target,
+            ):
+                source.backup(target)
+                integrity = target.execute("PRAGMA integrity_check").fetchone()[0]
+                if integrity != "ok":
+                    raise sqlite3.DatabaseError(
+                        f"Database copy failed integrity check: {integrity}"
+                    )
             os.replace(temporary, destination)
         finally:
             temporary.unlink(missing_ok=True)
