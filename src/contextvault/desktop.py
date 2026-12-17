@@ -220,6 +220,10 @@ class ContextVaultWindow(QMainWindow):
         export_action.triggered.connect(self.export_selected)
         menu.addAction(export_action)
         menu.addSeparator()
+        clear_action = QAction("Clear local archive…", self)
+        clear_action.triggered.connect(self.clear_archive)
+        menu.addAction(clear_action)
+        menu.addSeparator()
         exit_action = QAction("Exit", self)
         exit_action.triggered.connect(self.close)
         menu.addAction(exit_action)
@@ -468,6 +472,33 @@ class ContextVaultWindow(QMainWindow):
             return
         self.statusBar().showMessage(f"Exported {len(files)} unique file(s) to {folder}")
 
+    def clear_archive(self) -> None:
+        """Ask for explicit confirmation before deleting the local archive contents."""
+        if self.import_worker is not None and self.import_worker.isRunning():
+            QMessageBox.warning(self, "Import in progress", "Wait for the current import to finish before clearing the archive.")
+            return
+        confirmation = QMessageBox.question(
+            self, "Clear local archive",
+            "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\\n\\nThis cannot be undone. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.store.clear_archive()
+        except (OSError, sqlite3.Error, RuntimeError) as exc:
+            QMessageBox.critical(self, "Archive clear failed", str(exc))
+            return
+        self.current_selection = None
+        self.current_database_id = None
+        self.current_conversation = None
+        self.conversation_title.setText("Select a conversation")
+        self.conversation_meta.setText("Archive cleared.")
+        self.message_view.clear()
+        self.refresh_conversations()
+        QMessageBox.information(self, "Archive cleared", "The local archive has been cleared.")
+
     def import_archive(self) -> None:
         if self.import_worker is not None and self.import_worker.isRunning():
             return
@@ -575,8 +606,17 @@ class ContextVaultWindow(QMainWindow):
         blocks: list[str] = []
         for ordinal, message in enumerate(messages):
             role = html.escape(message.role)
-            body = html.escape(message.content)
-            body = body.replace("\n", "<br>")
+            paragraphs = message.content.splitlines() or [message.content]
+            rendered_paragraphs: list[str] = []
+            for paragraph in paragraphs:
+                escaped = html.escape(paragraph)
+                first_strong = next((char for char in paragraph if char.isalpha()), "")
+                direction = "rtl" if first_strong and "\\u0590" <= first_strong <= "\\u08ff" else "ltr"
+                alignment = "right" if direction == "rtl" else "left"
+                rendered_paragraphs.append(
+                    f'<p dir="{direction}" style="text-align:{alignment};unicode-bidi:plaintext">{escaped}</p>'
+                )
+            body = "".join(rendered_paragraphs)
             reference_names = [str(name) for name in message.attachments]
             stored_names = stored_attachments.get(ordinal, [])
             attachment_sections: list[str] = []
@@ -592,7 +632,7 @@ class ContextVaultWindow(QMainWindow):
             timestamp = f"<small>{html.escape(message.created_at)}</small>" if message.created_at else ""
             blocks.append(
                 f'<section style="margin:12px 0;padding:12px;border:1px solid #354b5d;'
-                f'border-radius:8px"><b>{role}</b> {timestamp}<p>{body}</p>{attachments}</section>'
+                f'border-radius:8px"><b>{role}</b> {timestamp}{body}{attachments}</section>'
             )
         self.message_view.setHtml(
             "<html><body style='font-family:Segoe UI,sans-serif;line-height:1.55'>"
