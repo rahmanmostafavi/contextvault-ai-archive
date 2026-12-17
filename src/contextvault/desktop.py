@@ -270,7 +270,7 @@ class ContextVaultWindow(QMainWindow):
     def _append_conversation_summaries(self, summaries: list) -> None:
         for summary in summaries:
             item = QListWidgetItem(
-                f"{summary.title}\\n{summary.source.upper()}  ·  "
+                f"{summary.title}\n{summary.source.upper()}  ·  "
                 f"{summary.message_count} messages"
             )
             item.setData(
