@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-import contextvault.qa as qa
+from contextvault import qa
 from contextvault.qa import build_prompt, invalid_citations
 
 
