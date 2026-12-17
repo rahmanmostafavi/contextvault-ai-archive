@@ -42,7 +42,7 @@ DEFAULT_DATABASE = Path.home() / ".contextvault" / "archive.sqlite3"
 class ImportWorker(QThread):
     """Run parsing and transactional persistence outside the UI thread."""
 
-    completed = Signal(int, int, str)
+    completed = Signal(int, int, int, int, str)
     failed = Signal(str)
 
     def __init__(self, source: Path, database: Path) -> None:
@@ -54,9 +54,12 @@ class ImportWorker(QThread):
         try:
             conversations = import_archive(self.source)
             store = ArchiveStore(self.database)
-            imported = store.import_conversations(conversations)
+            summary = store.import_conversations(conversations)
             conversation_count, message_count = store.counts()
-            self.completed.emit(imported, conversation_count, f"{message_count} messages")
+            self.completed.emit(
+                summary.added, summary.updated, summary.unchanged, conversation_count,
+                f"{message_count} messages",
+            )
         except (OSError, ValueError, TypeError, sqlite3.Error, RuntimeError) as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
@@ -355,12 +358,14 @@ class ContextVaultWindow(QMainWindow):
         self.import_worker.finished.connect(self._import_thread_finished)
         self.import_worker.start()
 
-    def _import_completed(self, imported: int, total: int, message_summary: str) -> None:
+    def _import_completed(
+        self, added: int, updated: int, unchanged: int, total: int, message_summary: str
+    ) -> None:
         self.refresh_conversations()
         QMessageBox.information(
             self,
             "Import complete",
-            f"Imported or updated {imported:,} conversations.\n"
+            f"New: {added:,}  ·  Updated: {updated:,}  ·  Unchanged: {unchanged:,}\n"
             f"Archive now contains {total:,} conversations and {message_summary}.",
         )
 
