@@ -86,7 +86,7 @@ def test_version_one_database_is_migrated_without_losing_conversations(tmp_path:
     assert summaries[0].external_id == "legacy-1"
     assert summaries[0].category is None
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
         columns = {row[1] for row in connection.execute("PRAGMA table_info(conversations)")}
         assert "content_hash" in columns
 
@@ -122,13 +122,15 @@ def test_version_two_database_is_migrated_to_attachment_schema(tmp_path: Path) -
     store = ArchiveStore(database)
     assert store.list_conversations()[0].title == "Existing record"
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
 
 
 def test_version_three_database_is_migrated_to_attachment_schema(tmp_path: Path) -> None:
     database = tmp_path / "version-three.sqlite3"
     ArchiveStore(database)
     with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE attachment_reference_blobs")
+        connection.execute("DROP TABLE attachment_references")
         connection.execute("DROP TABLE attachment_blobs")
         connection.execute("DROP TABLE message_attachments")
         connection.execute("PRAGMA user_version = 3")
@@ -136,11 +138,11 @@ def test_version_three_database_is_migrated_to_attachment_schema(tmp_path: Path)
     migrated = ArchiveStore(database)
     assert migrated.counts() == (0, 0)
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
         tables = {
             row[0]
             for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert {"attachment_blobs", "message_attachments"}.issubset(tables)
+    assert {"attachment_blobs", "message_attachments", "attachment_references", "attachment_reference_blobs"}.issubset(tables)

@@ -140,3 +140,41 @@ def test_restore_rejects_non_contextvault_database(tmp_path: Path) -> None:
         connection.execute("CREATE TABLE unrelated (value TEXT)")
     with pytest.raises(ValueError, match="schema version"):
         ArchiveStore.restore_from(invalid, tmp_path / "restored.sqlite3")
+
+
+
+def test_attachment_reference_status_and_explicit_linking(tmp_path: Path) -> None:
+    store = ArchiveStore(tmp_path / "archive.sqlite3")
+    conversation = sample_conversation()
+    conversation.messages[0].attachments = ["report.pdf", "file_uuid:synthetic-file-id"]
+    store.import_conversations([conversation])
+
+    references = store.list_attachment_references("chatgpt", "conv-1")
+    assert len(references) == 2
+    assert all(item.status == "referenced_missing" for item in references)
+
+    file_path = tmp_path / "report.pdf"
+    file_path.write_bytes(b"synthetic report file")
+    store.link_attachment_to_reference(
+        file_path, "chatgpt", "conv-1", 0, "report.pdf"
+    )
+
+    updated = store.list_attachment_references("chatgpt", "conv-1")
+    report = next(item for item in updated if item.reference_value == "report.pdf")
+    missing = next(item for item in updated if item.reference_value.startswith("file_uuid:"))
+    assert report.status == "stored_linked"
+    assert report.linked_files == 1
+    assert missing.status == "referenced_missing"
+
+
+def test_unmatched_binary_attachment_is_reported(tmp_path: Path) -> None:
+    store = ArchiveStore(tmp_path / "archive.sqlite3")
+    store.import_conversations([sample_conversation()])
+    file_path = tmp_path / "unlisted.bin"
+    file_path.write_bytes(b"synthetic unmatched content")
+    store.add_attachment(file_path, "chatgpt", "conv-1", 0)
+
+    unmatched = store.list_unmatched_attachments("chatgpt", "conv-1")
+
+    assert len(unmatched) == 1
+    assert unmatched[0].original_name == "unlisted.bin"

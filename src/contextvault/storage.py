@@ -17,7 +17,7 @@ from typing import Any
 
 from contextvault.models import Conversation
 
-_SCHEMA_VERSION = 4
+_SCHEMA_VERSION = 5
 
 
 @dataclass(slots=True, frozen=True)
@@ -59,6 +59,18 @@ class SearchResult:
     role: str
     content: str
     created_at: str | None
+
+
+@dataclass(slots=True, frozen=True)
+class AttachmentReferenceSummary:
+    source: str
+    conversation_id: str
+    conversation_title: str
+    message_ordinal: int
+    reference_value: str
+    display_name: str
+    status: str
+    linked_files: int
 
 
 @dataclass(slots=True, frozen=True)
@@ -205,6 +217,53 @@ class ArchiveStore:
                     PRAGMA user_version = 4;
                     """
                 )
+
+            current_version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if current_version == 4:
+                connection.executescript(
+                    """
+                    CREATE TABLE attachment_references (
+                        id INTEGER PRIMARY KEY,
+                        conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                        message_ordinal INTEGER NOT NULL CHECK(message_ordinal >= 0),
+                        reference_value TEXT NOT NULL,
+                        display_name TEXT NOT NULL,
+                        metadata_json TEXT NOT NULL DEFAULT '{}',
+                        UNIQUE(conversation_id, message_ordinal, reference_value)
+                    );
+                    CREATE INDEX idx_attachment_references_message
+                        ON attachment_references(conversation_id, message_ordinal);
+                    CREATE TABLE attachment_reference_blobs (
+                        reference_id INTEGER NOT NULL REFERENCES attachment_references(id) ON DELETE CASCADE,
+                        sha256 TEXT NOT NULL REFERENCES attachment_blobs(sha256) ON DELETE CASCADE,
+                        linked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY(reference_id, sha256)
+                    );
+                    PRAGMA user_version = 5;
+                    """
+                )
+                rows = connection.execute(
+                    """SELECT c.id AS conversation_id, c.source, m.ordinal, m.attachments_json
+                       FROM conversations c JOIN messages m ON m.conversation_id = c.id"""
+                ).fetchall()
+                for row in rows:
+                    try:
+                        values = json.loads(row["attachments_json"])
+                    except (TypeError, json.JSONDecodeError):
+                        continue
+                    if not isinstance(values, list):
+                        continue
+                    for value in values:
+                        if not isinstance(value, str) or not value.strip():
+                            continue
+                        cleaned = value.strip()
+                        display = cleaned.split(":", 1)[-1] if cleaned.startswith("file_uuid:") else cleaned
+                        connection.execute(
+                            """INSERT OR IGNORE INTO attachment_references
+                               (conversation_id, message_ordinal, reference_value, display_name)
+                               VALUES (?, ?, ?, ?)""",
+                            (row["conversation_id"], row["ordinal"], cleaned, display),
+                        )
 
     @staticmethod
     def _json(value: Any) -> str:
@@ -355,6 +414,43 @@ class ArchiveStore:
                             str(db_conversation_id), str(cursor.lastrowid), conversation.source,
                         ),
                     )
+                    reference_values = list(dict.fromkeys(
+                        value.strip() for value in message.attachments
+                        if isinstance(value, str) and value.strip()
+                    ))
+                    for reference_value in reference_values:
+                        display_name = (
+                            reference_value.split(":", 1)[1]
+                            if reference_value.startswith("file_uuid:")
+                            else reference_value
+                        )
+                        connection.execute(
+                            """INSERT INTO attachment_references
+                               (conversation_id, message_ordinal, reference_value, display_name)
+                               VALUES (?, ?, ?, ?)
+                               ON CONFLICT(conversation_id, message_ordinal, reference_value)
+                               DO UPDATE SET display_name = excluded.display_name""",
+                            (db_conversation_id, ordinal, reference_value, display_name),
+                        )
+                    if reference_values:
+                        placeholders = ",".join("?" for _ in reference_values)
+                        connection.execute(
+                            f"""DELETE FROM attachment_references
+                                WHERE conversation_id = ? AND message_ordinal = ?
+                                  AND reference_value NOT IN ({placeholders})""",
+                            (db_conversation_id, ordinal, *reference_values),
+                        )
+                    else:
+                        connection.execute(
+                            """DELETE FROM attachment_references
+                               WHERE conversation_id = ? AND message_ordinal = ?""",
+                            (db_conversation_id, ordinal),
+                        )
+                connection.execute(
+                    """DELETE FROM attachment_references
+                       WHERE conversation_id = ? AND message_ordinal >= ?""",
+                    (db_conversation_id, len(conversation.messages)),
+                )
         return ImportSummary(added=added, updated=updated, unchanged=unchanged)
 
     def search(self, query: str, limit: int = 50) -> list[SearchResult]:
@@ -535,6 +631,108 @@ class ArchiveStore:
                 (conversation["id"], message_ordinal, digest, original_name),
             )
             return cursor.rowcount > 0
+
+    def link_attachment_to_reference(
+        self,
+        source_path: Path,
+        source: str,
+        external_id: str,
+        message_ordinal: int,
+        reference_value: str,
+        *,
+        max_size_bytes: int = 100 * 1024 * 1024,
+    ) -> bool:
+        """Store a binary and explicitly link it to a source-export reference."""
+        reference_value = reference_value.strip()
+        if not reference_value:
+            raise ValueError("Attachment reference value must not be empty.")
+        added = self.add_attachment(
+            source_path, source, external_id, message_ordinal,
+            max_size_bytes=max_size_bytes,
+        )
+        content_hash = hashlib.sha256(Path(source_path).read_bytes()).hexdigest()
+        with self._connection() as connection:
+            reference = connection.execute(
+                """SELECT ar.id FROM attachment_references ar
+                   JOIN conversations c ON c.id = ar.conversation_id
+                   WHERE c.source = ? AND c.external_id = ?
+                     AND ar.message_ordinal = ? AND ar.reference_value = ?""",
+                (source, external_id, message_ordinal, reference_value),
+            ).fetchone()
+            if reference is None:
+                raise ValueError(
+                    "The selected attachment reference does not exist at this message position."
+                )
+            connection.execute(
+                """INSERT OR IGNORE INTO attachment_reference_blobs(reference_id, sha256)
+                   VALUES (?, ?)""",
+                (reference["id"], content_hash),
+            )
+        return added
+
+    def list_attachment_references(
+        self, source: str | None = None, external_id: str | None = None
+    ) -> list[AttachmentReferenceSummary]:
+        """List references and their linked/missing status within the archive."""
+        filters: list[str] = []
+        params: list[Any] = []
+        if source is not None:
+            filters.append("c.source = ?")
+            params.append(source)
+        if external_id is not None:
+            filters.append("c.external_id = ?")
+            params.append(external_id)
+        where = "WHERE " + " AND ".join(filters) if filters else ""
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT c.source, c.external_id AS conversation_id,
+                           c.title AS conversation_title, ar.message_ordinal,
+                           ar.reference_value, ar.display_name,
+                           COUNT(arb.sha256) AS linked_files,
+                           CASE WHEN COUNT(arb.sha256) > 0 THEN 'stored_linked'
+                                ELSE 'referenced_missing' END AS status
+                    FROM attachment_references ar
+                    JOIN conversations c ON c.id = ar.conversation_id
+                    LEFT JOIN attachment_reference_blobs arb ON arb.reference_id = ar.id
+                    {where}
+                    GROUP BY ar.id
+                    ORDER BY c.id, ar.message_ordinal, ar.display_name COLLATE NOCASE""",
+                params,
+            ).fetchall()
+        return [AttachmentReferenceSummary(**dict(row)) for row in rows]
+
+    def list_unmatched_attachments(
+        self, source: str | None = None, external_id: str | None = None
+    ) -> list[AttachmentSummary]:
+        """List stored binaries that have no explicit source-reference link."""
+        filters: list[str] = []
+        params: list[Any] = []
+        if source is not None:
+            filters.append("c.source = ?")
+            params.append(source)
+        if external_id is not None:
+            filters.append("c.external_id = ?")
+            params.append(external_id)
+        where = "WHERE " + " AND ".join(filters) if filters else ""
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT c.source, c.external_id AS conversation_id,
+                           c.title AS conversation_title, ma.message_ordinal,
+                           ma.original_name, b.stored_name, b.sha256, b.mime_type, b.size_bytes
+                    FROM message_attachments ma
+                    JOIN conversations c ON c.id = ma.conversation_id
+                    JOIN attachment_blobs b ON b.sha256 = ma.sha256
+                    LEFT JOIN attachment_reference_blobs arb ON arb.sha256 = b.sha256
+                    LEFT JOIN attachment_references ar ON ar.id = arb.reference_id
+                        AND ar.conversation_id = ma.conversation_id
+                        AND ar.message_ordinal = ma.message_ordinal
+                    {where}
+                    GROUP BY ma.id
+                    HAVING COUNT(ar.id) = 0
+                    ORDER BY c.id, ma.message_ordinal, ma.original_name COLLATE NOCASE""",
+                params,
+            ).fetchall()
+        return [AttachmentSummary(**dict(row)) for row in rows]
 
     def list_attachments(
         self, source: str | None = None, external_id: str | None = None
