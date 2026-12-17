@@ -81,15 +81,20 @@ def _attachment_references(value: Any) -> list[str]:
             if in_attachment:
                 add(node)
             return
+        node_type = str(node.get("content_type") or node.get("type") or "").casefold()
+        node_is_attachment = in_attachment or any(
+            marker in node_type
+            for marker in ("image_asset", "audio_asset", "video_asset", "file")
+        )
         for key, child in node.items():
             normalized = str(key).casefold()
             if normalized in _ATTACHMENT_NAME_KEYS:
                 add(child)
-            elif normalized in _ATTACHMENT_POINTER_KEYS and in_attachment:
+            elif normalized in _ATTACHMENT_POINTER_KEYS and node_is_attachment:
                 add(child)
             elif normalized in _ATTACHMENT_CONTAINER_KEYS:
                 visit(child, True)
-            elif in_attachment:
+            elif node_is_attachment:
                 visit(child, True)
 
     visit(value)
