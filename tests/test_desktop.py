@@ -43,3 +43,32 @@ def test_desktop_window_loads_local_archive(tmp_path: Path) -> None:
     assert "Window is connected." in window.message_view.toPlainText()
     window.close()
     application.processEvents()
+
+
+def test_desktop_displays_stored_binary_attachments(tmp_path: Path) -> None:
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    application = QApplication.instance() or QApplication([])
+    database = tmp_path / "desktop-attachments.sqlite3"
+    store = ArchiveStore(database)
+    store.import_conversations(
+        [
+            Conversation(
+                conversation_id="desktop-attachment",
+                title="Attachment browser",
+                source="claude",
+                messages=[Message(role="user", content="See the attached report.")],
+            )
+        ]
+    )
+    source_file = tmp_path / "report.txt"
+    source_file.write_text("stored content", encoding="utf-8")
+    store.add_attachment(source_file, "claude", "desktop-attachment", 0)
+
+    window = ContextVaultWindow(database)
+    window.conversation_list.setCurrentRow(0)
+
+    assert window.attach_button.text() == "Add file"
+    assert window.export_attachments_button.text() == "Export files"
+    assert "report.txt (14 bytes)" in window.message_view.toPlainText()
+    window.close()
+    application.processEvents()
