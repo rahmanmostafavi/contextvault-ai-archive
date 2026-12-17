@@ -4,7 +4,7 @@
 
 ContextVault is a privacy-first toolkit for importing, normalizing, storing, searching, and exporting AI conversation archives. It is designed to preserve personal knowledge independently of any AI platform.
 
-> Early development — Claude and ChatGPT import, local SQLite persistence, FTS5 search, Markdown/HTML/JSON export, and the PySide6 desktop archive browser are implemented. Windows packaging, broader import diagnostics, and additional platform adapters remain in progress.
+> Early development — Claude and ChatGPT import, local SQLite persistence, FTS5 search, Markdown/HTML/JSON export, the PySide6 desktop archive browser, verified Windows packaging, and initial pre-import diagnostics are implemented. Additional platform adapters and deeper diagnostics remain in progress.
 
 ## Current capabilities
 
@@ -18,8 +18,10 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 - Filter the desktop archive by source platform, category, or tag
 - Export to Markdown, standalone HTML, or versioned normalized JSON, with lossless ContextVault JSON re-import
 - PySide6 desktop interface for importing, browsing, searching, and exporting
+- Pre-import diagnostics for detected/skipped conversations, messages, attachment references, invalid timestamps, and duplicate IDs
 - Command-line interface for inspection, import, search, verification, backup, restore, and conversion
-- Verified SQLite backup and restore commands using SQLite's online backup API\n- No cloud upload; data stays on your machine
+- Verified SQLite backup and restore commands using SQLite's online backup API
+- No cloud upload; data stays on your machine
 
 ## Quick start
 
@@ -44,7 +46,7 @@ The desktop app supports background import, recent-conversation browsing, full-t
 
 ```bash
 uv sync --extra dev
-uv run contextvault inspect path/to/conversations.json
+uv run contextvault inspect path/to/conversations.json  # Read-only diagnostics; does not import data
 uv run contextvault import path/to/conversations.json
 uv run contextvault search "project planning"
 uv run contextvault verify
