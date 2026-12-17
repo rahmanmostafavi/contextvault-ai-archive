@@ -102,12 +102,11 @@ def ask_archive(
 def test_ask_archive_rejects_non_local_ollama_urls_before_retrieval(
     monkeypatch, ollama_url
 ) -> None:
-    monkeypatch.setattr(
-        qa,
-        "semantic_search",
-        lambda *args, **kwargs: pytest.fail("Retrieval must not run for a non-local endpoint"),
-        raising=False,
+    module = ModuleType("contextvault.semantic")
+    module.semantic_search = lambda *args, **kwargs: pytest.fail(
+        "Retrieval must not run for a non-local endpoint"
     )
+    monkeypatch.setitem(sys.modules, "contextvault.semantic", module)
 
     with pytest.raises(ValueError, match="loopback host"):
         qa.ask_archive("archive.db", "Question?", ollama_url=ollama_url)
