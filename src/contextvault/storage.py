@@ -294,33 +294,48 @@ class ArchiveStore:
                 )
         return issues
 
-    def list_conversations(self, limit: int = 500) -> list[ConversationSummary]:
-        """Return recent conversations with message counts."""
+    def list_conversations(
+        self, limit: int = 500, source: str | None = None,
+        category: str | None = None, tag: str | None = None,
+    ) -> list[ConversationSummary]:
+        """List recent conversations with optional source, category, and tag filters."""
         if not 1 <= limit <= 5000:
             raise ValueError("Conversation limit must be between 1 and 5000.")
+        filters: list[str] = []
+        params: list[Any] = []
+        if source:
+            filters.append("c.source = ?")
+            params.append(source)
+        if category:
+            filters.append("c.category = ?")
+            params.append(category)
+        if tag:
+            filters.append("EXISTS (SELECT 1 FROM conversation_tags ct JOIN tags t ON t.id = ct.tag_id WHERE ct.conversation_id = c.id AND t.name = ? COLLATE NOCASE)")
+            params.append(tag)
+        where = "WHERE " + " AND ".join(filters) if filters else ""
+        params.append(limit)
         with self._connection() as connection:
             rows = connection.execute(
-                """
+                f"""
                 SELECT c.id AS database_id, c.external_id, c.source, c.title,
-                       c.created_at, c.updated_at, COUNT(m.id) AS message_count
+                       c.created_at, c.updated_at, c.category, COUNT(m.id) AS message_count
                 FROM conversations AS c
                 LEFT JOIN messages AS m ON m.conversation_id = c.id
+                {where}
                 GROUP BY c.id
-                ORDER BY COALESCE(c.updated_at, c.created_at, c.imported_at) DESC,
-                         c.id DESC
+                ORDER BY COALESCE(c.updated_at, c.created_at, c.imported_at) DESC, c.id DESC
                 LIMIT ?
                 """,
-                (limit,),
+                params,
             ).fetchall()
         return [ConversationSummary(**dict(row)) for row in rows]
-
     def get_conversation(self, database_id: int) -> tuple[ConversationSummary, list[StoredMessage]] | None:
         """Fetch one conversation and its messages in their original order."""
         with self._connection() as connection:
             row = connection.execute(
                 """
                 SELECT c.id AS database_id, c.external_id, c.source, c.title,
-                       c.created_at, c.updated_at, COUNT(m.id) AS message_count
+                       c.created_at, c.updated_at, c.category, COUNT(m.id) AS message_count
                 FROM conversations AS c
                 LEFT JOIN messages AS m ON m.conversation_id = c.id
                 WHERE c.id = ?
