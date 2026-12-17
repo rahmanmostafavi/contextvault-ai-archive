@@ -22,7 +22,9 @@ def _validate_local_ollama_url(ollama_url: str) -> None:
     try:
         parsed = urlsplit(ollama_url)
         hostname = parsed.hostname
-        parsed.port  # Validate the port syntax and range.
+        port = parsed.port
+        if port == 0:
+            raise ValueError("Invalid port number.")
     except ValueError as exc:
         raise ValueError("Invalid Ollama URL.") from exc
 
