@@ -101,6 +101,12 @@ def _attachment_references(value: Any) -> list[str]:
     return references
 
 
+def _clean_export_text(value: str) -> str:
+    """Remove unsupported-device placeholder text emitted by some exports."""
+    placeholder = "This block is not supported on your current device yet."
+    return "\\n".join(line for line in value.splitlines() if line.strip() != placeholder).strip()
+
+
 def import_chatgpt(path: Path) -> list[Conversation]:
     """Load ChatGPT's conversations.json export, including its message-node mapping."""
     with path.open("r", encoding="utf-8-sig") as file:
@@ -121,7 +127,7 @@ def import_chatgpt(path: Path) -> list[Conversation]:
             author = raw.get("author") or {}
             role = author.get("role", "unknown") if isinstance(author, dict) else str(author)
             content_obj = raw.get("content", {})
-            content = _content_text(content_obj)
+            content = _clean_export_text(_content_text(content_obj))
             attachment_refs = _attachment_references(raw)
             if not content.strip() and not attachment_refs:
                 continue
