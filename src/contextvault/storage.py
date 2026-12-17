@@ -112,6 +112,25 @@ class ArchiveStore:
 
     def _initialize(self) -> None:
         with self._connection() as connection:
+            semantic_table = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'semantic_embeddings'"
+            ).fetchone()
+            if semantic_table is not None:
+                semantic_rows = connection.execute(
+                    "SELECT message_id, content_hash, vector, dimensions FROM semantic_embeddings"
+                ).fetchall()
+                for embedding in semantic_rows:
+                    digest = embedding["content_hash"]
+                    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+                        issues.append(
+                            f"Invalid semantic embedding content hash: message {embedding['message_id']}"
+                        )
+                    dimensions = embedding["dimensions"]
+                    if dimensions <= 0 or len(embedding["vector"]) != dimensions * 4:
+                        issues.append(
+                            f"Invalid semantic embedding vector size: message {embedding['message_id']}"
+                        )
+
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if version > _SCHEMA_VERSION:
                 raise RuntimeError(
