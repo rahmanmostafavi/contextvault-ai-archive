@@ -43,7 +43,7 @@ def import_claude(path: Path) -> list[Conversation]:
         data = json.load(file)
     items = data if isinstance(data, list) else data.get("conversations", []) if isinstance(data, dict) else []
     if not isinstance(items, list):
-        raise ValueError("Claude export must contain a list of conversations.")
+        raise TypeError("Claude export must contain a list of conversations.")
 
     conversations: list[Conversation] = []
     for index, item in enumerate(items, start=1):
