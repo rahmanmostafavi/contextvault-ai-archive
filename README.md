@@ -9,6 +9,7 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 ## Current capabilities
 
 - Import Claude and ChatGPT JSON exports with automatic format detection
+- Detect identical re-imports using SHA-256 content fingerprints; skip unchanged conversations and report new, updated, and unchanged counts
 - Generic JSON conversation import as a fallback
 - Normalize conversations into a platform-independent format
 - Store conversations and messages in a local SQLite database
@@ -39,7 +40,7 @@ uv sync --extra desktop --extra dev
 uv run contextvault-desktop
 ```
 
-The desktop app supports background import, recent-conversation browsing, full-text search, message viewing, category and tag editing, source/category/tag filters, and Markdown/HTML/JSON export. Existing version 1 databases are migrated automatically to the current schema without deleting conversations. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
+The desktop app supports background import, recent-conversation browsing, full-text search, message viewing, category and tag editing, source/category/tag filters, and Markdown/HTML/JSON export. Existing version 1 and version 2 databases are migrated automatically to the current schema without deleting conversations. Re-importing an identical conversation is a no-op; changed conversations are updated while user-assigned categories and tags are retained. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
 
 ```bash
 uv sync --extra dev
@@ -60,7 +61,7 @@ uv run contextvault import path/to/conversations.json --database ./my-archive.sq
 uv run contextvault search "meeting notes" --database ./my-archive.sqlite3
 ```
 
-The search command supports SQLite FTS5 query syntax. Imported conversations are identified by their source platform and external conversation ID; importing the same conversation again replaces its stored messages rather than creating duplicates.
+The search command supports SQLite FTS5 query syntax. Imported conversations are identified by their source platform and external conversation ID. Content fingerprints avoid rewriting identical conversations; changed exports update the matching record without creating duplicates.
 
 JSON export uses a versioned ContextVault schema and preserves normalized message metadata and attachment names. ContextVault can re-import its own JSON format without losing the original source platform or normalized metadata. HTML export creates self-contained files and escapes imported content before rendering.
 
