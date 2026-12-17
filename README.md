@@ -20,6 +20,7 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 - Export to Markdown, standalone HTML, or versioned normalized JSON, with lossless ContextVault JSON re-import
 - PySide6 desktop interface for importing, browsing, searching, and exporting
 - Pre-import diagnostics for detected/skipped conversations, messages, attachment references, invalid timestamps, and duplicate IDs
+- Archive integrity verification for SQLite, foreign keys, full-text indexes, stored attachment hashes/sizes, and optional semantic embedding cache fingerprints/vector dimensions
 - Binary attachment storage in SQLite with SHA-256 content addressing, cross-message deduplication, safe export filenames, and MIME/size metadata
 - Attachment bytes are included automatically in SQLite backup/restore; stored attachments can be listed and exported independently
 - Command-line interface for inspection, import, search, verification, backup, restore, and conversion
@@ -45,7 +46,7 @@ uv sync --extra desktop --extra dev
 uv run contextvault-desktop
 ```
 
-The desktop app supports background import, recent-conversation browsing with 100-item lazy-loaded pages, full-text search, message viewing, category and tag editing, source/category/tag filters, Markdown/HTML/JSON export, attaching local binary files to messages, and exporting stored attachments. Existing version 1, 2, and 3 databases are migrated automatically to schema version 4 without deleting conversations. Re-importing an identical conversation is a no-op; changed conversations are updated while user-assigned categories and tags are retained. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
+The desktop app supports background import, recent-conversation browsing with 100-item lazy-loaded pages, full-text search, message viewing, category and tag editing, source/category/tag filters, Markdown/HTML/JSON export, attaching local binary files to messages, and exporting stored attachments. Existing databases are migrated automatically to the current schema version without deleting conversations. Re-importing an identical conversation is a no-op; changed conversations are updated while user-assigned categories and tags are retained. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
 
 ```bash
 uv sync --extra dev
