@@ -1,20 +1,24 @@
-from pathlib import Path
 import json
+from pathlib import Path
+
 import typer
 from rich.console import Console
 from rich.table import Table
+
 from contextvault import __version__
-from contextvault.importers import import_json
 from contextvault.exporters.markdown import export_markdown
+from contextvault.importers import import_json
 
 app = typer.Typer(help="Local-first AI conversation archive toolkit.")
 console = Console()
+
 
 @app.callback()
 def main(version: bool = typer.Option(False, "--version", help="Show version and exit")) -> None:
     if version:
         console.print(f"ContextVault {__version__}")
         raise typer.Exit()
+
 
 @app.command()
 def inspect(input_file: Path = typer.Argument(..., exists=True, readable=True)) -> None:
@@ -32,6 +36,7 @@ def inspect(input_file: Path = typer.Argument(..., exists=True, readable=True)) 
     table.add_row("Titles", ", ".join(c.title for c in conversations[:5]) or "—")
     console.print(table)
 
+
 @app.command()
 def convert(
     input_file: Path = typer.Argument(..., exists=True, readable=True),
@@ -48,6 +53,7 @@ def convert(
         raise typer.Exit(code=1)
     written = export_markdown(conversations, output)
     console.print(f"[green]Exported {len(written)} conversations to {output.resolve()}[/green]")
+
 
 if __name__ == "__main__":
     app()
