@@ -51,7 +51,7 @@ def import_archive_command(
     try:
         conversations = import_archive(input_file)
         store = ArchiveStore(database)
-        imported = store.import_conversations(conversations)
+        summary = store.import_conversations(conversations)
     except (json.JSONDecodeError, UnicodeDecodeError, OSError, TypeError, sqlite3.Error) as exc:
         console.print(f"[red]Import failed:[/red] {exc}")
         raise typer.Exit(code=2) from exc
