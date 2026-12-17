@@ -14,6 +14,7 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 - Normalize conversations into a platform-independent format
 - Store conversations and messages in a local SQLite database
 - Search message content locally with SQLite FTS5
+- Optional local embedding-based semantic search using Sentence Transformers (semantic vectors cached in the local SQLite archive)
 - Organize conversations with editable categories and reusable tags
 - Filter the desktop archive by source platform, category, or tag
 - Export to Markdown, standalone HTML, or versioned normalized JSON, with lossless ContextVault JSON re-import
@@ -51,6 +52,8 @@ uv sync --extra dev
 uv run contextvault inspect path/to/conversations.json  # Read-only diagnostics; does not import data
 uv run contextvault import path/to/conversations.json
 uv run contextvault search "project planning"
+uv sync --extra semantic
+uv run contextvault semantic-search "ideas related to project planning"
 uv run contextvault verify
 uv run contextvault attach ./report.pdf --source chatgpt --conversation-id CONVERSATION_ID --message-ordinal 0
 uv run contextvault attachments
@@ -68,7 +71,7 @@ uv run contextvault import path/to/conversations.json --database ./my-archive.sq
 uv run contextvault search "meeting notes" --database ./my-archive.sqlite3
 ```
 
-The search command supports SQLite FTS5 query syntax. Imported conversations are identified by their source platform and external conversation ID. Content fingerprints avoid rewriting identical conversations; changed exports update the matching record without creating duplicates.
+The `search` command supports SQLite FTS5 query syntax. The optional `semantic-search` command compares message meaning using the local `sentence-transformers/all-MiniLM-L6-v2` model; its first run downloads the model, and subsequent runs use cached embeddings. Install the optional dependencies with `uv sync --extra semantic`. Imported conversations are identified by their source platform and external conversation ID. Content fingerprints avoid rewriting identical conversations; changed exports update the matching record without creating duplicates.
 
 Binary files can be added to a specific message with the `attach` command. The archive stores file bytes in SQLite, deduplicates identical content by SHA-256, records MIME type and size, and exports files under content-hash filenames. Each file is limited to 100 MiB by default. These binary files are included in normal archive backups and restores. Platform JSON import currently preserves attachment references/names but does not automatically locate and ingest the original binary files.\n\nJSON export uses a versioned ContextVault schema and preserves normalized message metadata and attachment names. ContextVault can re-import its own JSON format without losing the original source platform or normalized metadata. HTML export creates self-contained files and escapes imported content before rendering.
 

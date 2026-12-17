@@ -136,8 +136,12 @@ class ContextVaultWindow(QMainWindow):
         self.search_input.returnPressed.connect(self.search_archive)
         self.search_button = QPushButton("Search")
         self.search_button.clicked.connect(self.search_archive)
+        self.semantic_search_button = QPushButton("Semantic")
+        self.semantic_search_button.setToolTip("Search by meaning (requires the semantic extra)")
+        self.semantic_search_button.clicked.connect(self.search_archive_semantic)
         search_row.addWidget(self.search_input, 1)
         search_row.addWidget(self.search_button)
+        search_row.addWidget(self.semantic_search_button)
         side_layout.addLayout(search_row)
 
         filter_row = QHBoxLayout()
@@ -573,6 +577,36 @@ class ContextVaultWindow(QMainWindow):
             self.conversation_list.addItem(item)
         self.results_label.setText(f"Search results · {len(results)} matches")
         self.statusBar().showMessage(f"{len(results)} matching messages")
+
+    def search_archive_semantic(self) -> None:
+        query = self.search_input.text().strip()
+        if not query:
+            self.refresh_conversations()
+            return
+        try:
+            from contextvault.semantic import semantic_search
+
+            results = semantic_search(self.database, query, limit=200)
+        except ImportError:
+            QMessageBox.warning(
+                self, "Semantic search unavailable",
+                "Install the optional dependencies with: uv sync --extra desktop --extra semantic",
+            )
+            return
+        except (OSError, ValueError, TypeError, RuntimeError, sqlite3.Error) as exc:
+            QMessageBox.warning(self, "Semantic search error", str(exc))
+            return
+        self.load_more_button.setVisible(False)
+        self.conversation_list.clear()
+        for result in results:
+            item = QListWidgetItem(
+                f"{result.title}\n{result.source.upper()} · {result.role} · semantic\\n"
+                f"{' '.join(result.content.split())[:150]}"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, (result.source, result.conversation_id))
+            self.conversation_list.addItem(item)
+        self.results_label.setText(f"Semantic results · {len(results)} matches")
+        self.statusBar().showMessage(f"{len(results)} semantically related messages")
 
     def open_selected_item(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
         if current is None:

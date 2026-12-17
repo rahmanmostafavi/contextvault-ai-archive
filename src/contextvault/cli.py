@@ -292,6 +292,40 @@ def search(
     console.print(table)
 
 
+@app.command("semantic-search")
+def semantic_search_command(
+    query: str = typer.Argument(...),
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+    limit: int = typer.Option(20, "--limit", "-n", min=1, max=500),
+    model: str = typer.Option("sentence-transformers/all-MiniLM-L6-v2", "--model"),
+) -> None:
+    """Search archive messages by meaning using a local embedding model."""
+    if not database.exists():
+        console.print("[yellow]Archive database not found. Run 'contextvault import' first.[/yellow]")
+        raise typer.Exit(code=1)
+    try:
+        from contextvault.semantic import semantic_search
+
+        results = semantic_search(database, query, limit=limit, model_name=model)
+    except ImportError as exc:
+        console.print("[red]Semantic search dependencies missing.[/red] Install with: uv sync --extra semantic")
+        raise typer.Exit(code=2) from exc
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        console.print(f"[red]Semantic search failed:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    if not results:
+        console.print("[yellow]No semantically related messages found.[/yellow]")
+        return
+    table = Table(title=f"Semantic search results ({len(results)})")
+    table.add_column("Platform")
+    table.add_column("Conversation")
+    table.add_column("Role")
+    table.add_column("Message", max_width=80)
+    for result in results:
+        table.add_row(result.source, result.title, result.role, " ".join(result.content.split())[:240])
+    console.print(table)
+
+
 @app.command()
 def verify(
     database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
