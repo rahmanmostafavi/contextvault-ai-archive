@@ -577,12 +577,18 @@ class ContextVaultWindow(QMainWindow):
             role = html.escape(message.role)
             body = html.escape(message.content)
             body = body.replace("\n", "<br>")
-            attachment_names = [str(name) for name in message.attachments]
-            attachment_names.extend(stored_attachments.get(ordinal, []))
-            attachments = ""
-            if attachment_names:
-                names = ", ".join(html.escape(name) for name in attachment_names)
-                attachments = f"<p><i>Attachments: {names}</i></p>"
+            reference_names = [str(name) for name in message.attachments]
+            stored_names = stored_attachments.get(ordinal, [])
+            attachment_sections: list[str] = []
+            if reference_names:
+                names = ", ".join(html.escape(name) for name in reference_names)
+                attachment_sections.append(
+                    f"<p><i>Export references (original file not embedded): {names}</i></p>"
+                )
+            if stored_names:
+                names = ", ".join(html.escape(name) for name in stored_names)
+                attachment_sections.append(f"<p><i>Stored in archive: {names}</i></p>")
+            attachments = "".join(attachment_sections)
             timestamp = f"<small>{html.escape(message.created_at)}</small>" if message.created_at else ""
             blocks.append(
                 f'<section style="margin:12px 0;padding:12px;border:1px solid #354b5d;'
