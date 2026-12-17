@@ -27,7 +27,7 @@ def semantic_search(
     if not 1 <= limit <= 500:
         raise ValueError("Search limit must be between 1 and 500.")
     model = SentenceTransformer(model_name)
-    with sqlite3.connect(database, timeout=10) as connection:
+    with closing(sqlite3.connect(database, timeout=10)) as connection, connection:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout = 10000")
         connection.execute(
