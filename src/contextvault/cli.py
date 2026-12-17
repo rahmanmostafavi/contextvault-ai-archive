@@ -56,7 +56,12 @@ def attach(
     file: Path = typer.Argument(..., exists=True, readable=True),
     source: str = typer.Option(..., "--source", help="Source platform, e.g. claude or chatgpt."),
     conversation_id: str = typer.Option(..., "--conversation-id"),
-    message_ordinal: int = typer.Option(\n        ..., "--message-ordinal", min=0, help="Zero-based message position in the conversation."\n    ),
+    message_ordinal: int = typer.Option(
+        ...,
+        "--message-ordinal",
+        min=0,
+        help="Zero-based message position in the conversation.",
+    ),
     database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
 ) -> None:
     """Store a binary file inside the archive and link it to a message."""
