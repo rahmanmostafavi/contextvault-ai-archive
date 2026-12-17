@@ -18,7 +18,8 @@ def test_categories_and_tags_can_be_assigned_and_filtered(tmp_path: Path) -> Non
             ),
         ]
     )
-    first, second = store.list_conversations()
+    summaries = {item.external_id: item for item in store.list_conversations()}
+    first, second = summaries["one"], summaries["two"]
     store.set_category(first.database_id, "Development")
     store.set_tags(first.database_id, ["Python", "Research", "python"])
     store.set_category(second.database_id, "Personal")
