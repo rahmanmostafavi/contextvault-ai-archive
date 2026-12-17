@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import sys
 from pathlib import Path
 
@@ -30,7 +31,7 @@ from contextvault.exporters.json_archive import export_json
 from contextvault.exporters.markdown import export_markdown
 from contextvault.importers import import_archive
 from contextvault.models import Conversation, Message
-from contextvault.storage import ArchiveStore, SearchResult
+from contextvault.storage import ArchiveStore
 
 DEFAULT_DATABASE = Path.home() / ".contextvault" / "archive.sqlite3"
 
@@ -327,21 +328,14 @@ class ContextVaultWindow(QMainWindow):
         )
         blocks: list[str] = []
         for message in messages:
-            role = message.role.replace("<", "&lt;").replace(">", "&gt;")
-            body = (
-                message.content.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-            )
+            role = html.escape(message.role)
+            body = html.escape(message.content)
             body = body.replace("\n", "<br>")
             attachments = ""
             if message.attachments:
-                names = ", ".join(
-                    str(name).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-                    for name in message.attachments
-                )
+                names = ", ".join(html.escape(str(name)) for name in message.attachments)
                 attachments = f"<p><i>Attachments: {names}</i></p>"
-            timestamp = f"<small>{message.created_at}</small>" if message.created_at else ""
+            timestamp = f"<small>{html.escape(message.created_at)}</small>" if message.created_at else ""
             blocks.append(
                 f'<section style="margin:12px 0;padding:12px;border:1px solid #354b5d;'
                 f'border-radius:8px"><b>{role}</b> {timestamp}<p>{body}</p>{attachments}</section>'
