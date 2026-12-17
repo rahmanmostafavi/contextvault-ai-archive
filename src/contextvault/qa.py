@@ -8,7 +8,6 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from contextvault.semantic import semantic_search
 
 
 def invalid_citations(answer: str, retrieved_count: int) -> list[int]:
@@ -32,6 +31,8 @@ def ask_archive(
         raise ValueError("Question cannot be empty.")
     if not 1 <= limit <= 20:
         raise ValueError("Context limit must be between 1 and 20.")
+    from contextvault.semantic import semantic_search
+
     matches = semantic_search(database, question, limit=limit, model_name=embedding_model)
     if not matches:
         return "No relevant archive messages were retrieved; no answer can be grounded."
