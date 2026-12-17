@@ -10,6 +10,7 @@ from contextvault import __version__
 from contextvault.exporters.html import export_html
 from contextvault.exporters.json_archive import export_json
 from contextvault.exporters.markdown import export_markdown
+from contextvault.diagnostics import inspect_import
 from contextvault.importers import import_archive
 from contextvault.storage import ArchiveStore
 
@@ -27,19 +28,27 @@ def main(version: bool = typer.Option(False, "--version", help="Show version and
 
 @app.command()
 def inspect(input_file: Path = typer.Argument(..., exists=True, readable=True)) -> None:
-    """Preview a JSON export and summarize conversations detected by the platform importer."""
+    """Preview an export and report records the importer can detect."""
     try:
-        conversations = import_archive(input_file)
-    except (json.JSONDecodeError, UnicodeDecodeError, OSError, TypeError) as exc:
-        console.print(f"[red]Could not read input:[/red] {exc}")
+        report = inspect_import(input_file)
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError, TypeError, ValueError) as exc:
+        console.print(f"[red]Could not inspect input:[/red] {exc}")
         raise typer.Exit(code=2) from exc
-    table = Table(title=f"Import preview: {input_file.name}")
+
+    table = Table(title=f"Import diagnostics: {input_file.name}")
     table.add_column("Metric")
     table.add_column("Value", justify="right")
-    table.add_row("Detected conversations", str(len(conversations)))
-    table.add_row("Detected messages", str(sum(len(c.messages) for c in conversations)))
-    table.add_row("Titles", ", ".join(c.title for c in conversations[:5]) or "—")
+    table.add_row("Detected source", report.source)
+    table.add_row("Input conversations", str(report.input_conversations))
+    table.add_row("Detected conversations", str(report.detected_conversations))
+    table.add_row("Skipped conversations", str(report.skipped_conversations))
+    table.add_row("Detected messages", str(report.detected_messages))
+    table.add_row("Attachment references", str(report.attachments))
+    table.add_row("Invalid timestamps", str(report.invalid_timestamps))
+    table.add_row("Duplicate conversation IDs", str(report.duplicate_ids))
     console.print(table)
+    for warning in report.warnings:
+        console.print(f"[yellow]Warning:[/yellow] {warning}")
 
 
 @app.command("import")
