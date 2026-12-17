@@ -5,10 +5,11 @@ from __future__ import annotations
 import html
 import sqlite3
 import sys
+import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QAction, QFont
+from PySide6.QtCore import Qt, QThread, Signal, QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -75,6 +76,7 @@ class ContextVaultWindow(QMainWindow):
         self.current_database_id: int | None = None
         self.current_conversation: Conversation | None = None
         self.import_worker: ImportWorker | None = None
+        self._attachment_tempdir = tempfile.TemporaryDirectory(prefix="contextvault-attachments-")
         self.conversation_page_size = 100
         self.conversation_offset = 0
         self.has_more_conversations = False
@@ -196,6 +198,18 @@ class ContextVaultWindow(QMainWindow):
         metadata_actions.addWidget(self.export_attachments_button)
         metadata_actions.addStretch(1)
         detail_layout.addLayout(metadata_actions)
+
+        attachment_row = QHBoxLayout()
+        self.attachment_list = QListWidget()
+        self.attachment_list.setObjectName("attachmentList")
+        self.attachment_list.setMaximumHeight(96)
+        self.attachment_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
+        self.open_attachment_button = QPushButton("Open attachment")
+        self.open_attachment_button.clicked.connect(self.open_selected_attachment)
+        self.attachment_list.itemDoubleClicked.connect(lambda _item: self.open_selected_attachment())
+        attachment_row.addWidget(self.attachment_list, 1)
+        attachment_row.addWidget(self.open_attachment_button)
+        detail_layout.addLayout(attachment_row)
 
         self.message_view = QTextBrowser()
         self.message_view.setObjectName("messageView")
@@ -624,6 +638,41 @@ class ContextVaultWindow(QMainWindow):
             + "".join(blocks)
             + "</body></html>"
         )
+        self.attachment_list.clear()
+        attachments = self.store.list_attachments(source, external_id)
+        for attachment in attachments:
+            item = QListWidgetItem(
+                f"Message {attachment.message_ordinal} · {attachment.original_name} · "
+                f"{attachment.size_bytes:,} bytes · {attachment.mime_type}"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, attachment)
+            self.attachment_list.addItem(item)
+        self.open_attachment_button.setEnabled(bool(attachments))
+
+    def open_selected_attachment(self) -> None:
+        item = self.attachment_list.currentItem()
+        if item is None:
+            QMessageBox.information(self, "No attachment selected", "Select a stored attachment first.")
+            return
+        attachment = item.data(Qt.ItemDataRole.UserRole)
+        try:
+            content = self.store.get_attachment_content(attachment.sha256)
+            suffix = Path(attachment.original_name).suffix.lower()
+            if len(suffix) > 12 or not suffix[1:].isalnum():
+                suffix = ".bin"
+            target = Path(self._attachment_tempdir.name) / f"{attachment.sha256}{suffix}"
+            if not target.exists():
+                target.write_bytes(content)
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))):
+                QMessageBox.warning(
+                    self, "Could not open attachment",
+                    "Windows could not find an application associated with this file type. "
+                    "Use Export files to save it to a chosen folder.",
+                )
+                return
+            self.statusBar().showMessage(f"Opened attachment: {attachment.original_name}")
+        except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
+            QMessageBox.warning(self, "Attachment open failed", str(exc))
 
     def export_selected(self) -> None:
         conversation = self.current_conversation
