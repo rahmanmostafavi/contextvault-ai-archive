@@ -22,6 +22,12 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 
 Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
+### Build a Windows application bundle
+
+The repository includes a Windows packaging workflow using PyInstaller. To build a portable folder bundle, open the repository's **Actions** tab, select **Build Windows Desktop**, and choose **Run workflow**. After a successful run, download the `ContextVault-Windows` artifact, extract it, and launch `ContextVault.exe`.
+
+The bundle workflow runs the test suite and lint checks before packaging. The generated artifact is a portable application bundle, not an installer.
+
 ### Desktop application (Windows, macOS, Linux)
 
 Install the optional desktop dependency and launch the graphical archive manager:
