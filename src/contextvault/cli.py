@@ -22,7 +22,7 @@ def main(version: bool = typer.Option(False, "--version", help="Show version and
 
 @app.command()
 def inspect(input_file: Path = typer.Argument(..., exists=True, readable=True)) -> None:
-    """Preview a JSON export and summarize conversations detected by the generic importer."""
+    """Preview a JSON export and summarize conversations detected by the platform importer."""
     try:
         conversations = import_archive(input_file)
     except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
@@ -44,7 +44,7 @@ def convert(
 ) -> None:
     """Convert detected conversations from JSON to Markdown files."""
     try:
-        conversations = import_json(input_file)
+        conversations = import_archive(input_file)
     except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
         console.print(f"[red]Could not read input:[/red] {exc}")
         raise typer.Exit(code=2) from exc
