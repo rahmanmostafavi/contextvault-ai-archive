@@ -2,20 +2,19 @@
 
 **Local-first AI Conversation Archive & Knowledge Manager**
 
-ContextVault is a privacy-first toolkit for importing, normalizing, searching, and exporting AI conversation archives. It is designed to preserve personal knowledge independently of any AI platform.
+ContextVault is a privacy-first toolkit for importing, normalizing, storing, searching, and exporting AI conversation archives. It is designed to preserve personal knowledge independently of any AI platform.
 
-> Early development — platform importers are implemented; persistence, search, desktop UI, and broader export formats remain in progress.
+> Early development — Claude and ChatGPT import, local SQLite persistence, and FTS5 search are implemented. Desktop UI, broader export formats, and richer import diagnostics remain in progress.
 
-## Planned capabilities
+## Current capabilities
 
 - Import Claude and ChatGPT JSON exports with automatic format detection
 - Generic JSON conversation import as a fallback
 - Normalize conversations into a platform-independent format
-- Export conversations to Markdown, JSON, and HTML
-- Search and browse archives locally
-- SQLite-backed archive with full-text search
-- Desktop interface (PySide6) and command-line interface
-- Import diagnostics and integrity reports
+- Store conversations and messages in a local SQLite database
+- Search message content locally with SQLite FTS5
+- Export conversations to Markdown
+- Command-line interface for inspection, import, search, and conversion
 - No cloud upload; data stays on your machine
 
 ## Quick start
@@ -25,9 +24,20 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync --extra dev
 uv run contextvault inspect path/to/conversations.json
+uv run contextvault import path/to/conversations.json
+uv run contextvault search "project planning"
 uv run contextvault convert path/to/conversations.json --output ./archive
 uv run pytest
 ```
+
+By default, the local database is stored at `~/.contextvault/archive.sqlite3`. Override it with `--database`:
+
+```bash
+uv run contextvault import path/to/conversations.json --database ./my-archive.sqlite3
+uv run contextvault search "meeting notes" --database ./my-archive.sqlite3
+```
+
+The search command supports SQLite FTS5 query syntax. Imported conversations are identified by their source platform and external conversation ID; importing the same conversation again replaces its stored messages rather than creating duplicates.
 
 ## Security
 
