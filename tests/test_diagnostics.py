@@ -1,9 +1,10 @@
 import json
 from pathlib import Path
 
+from typer.testing import CliRunner
+
 from contextvault.cli import app
 from contextvault.diagnostics import inspect_import
-from typer.testing import CliRunner
 
 
 def test_inspect_import_reports_skips_dates_attachments_and_duplicate_ids(
