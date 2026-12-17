@@ -74,3 +74,12 @@ def test_chatgpt_import_preserves_asset_pointer_only_messages(tmp_path: Path) ->
     assert len(conversations) == 1
     assert conversations[0].messages[0].content == ""
     assert conversations[0].messages[0].attachments == ["file-service://asset-123"]
+
+def test_chatgpt_import_removes_unsupported_device_placeholder(tmp_path: Path) -> None:
+    source = tmp_path / "conversations.json"
+    source.write_text(json.dumps([{"id":"synthetic-placeholder-test","title":"Placeholder filtering","mapping":{"node-1":{"message":{"author":{"role":"assistant"},"content":{"content_type":"text","parts":["Useful Persian text: سلام","This block is not supported on your current device yet.","Useful English text: retained"]}}}}}]),encoding="utf-8")
+    result = import_chatgpt(source)
+    assert len(result) == 1
+    assert "سلام" in result[0].messages[0].content
+    assert "Useful English text: retained" in result[0].messages[0].content
+    assert "This block is not supported" not in result[0].messages[0].content
