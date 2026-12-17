@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from contextvault.diagnostics import inspect_import
 from contextvault.cli import app
+from contextvault.diagnostics import inspect_import
 from typer.testing import CliRunner
 
 
