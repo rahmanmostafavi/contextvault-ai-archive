@@ -65,6 +65,44 @@ def import_archive_command(
 
 
 @app.command()
+def backup(
+    output: Path = typer.Argument(...),
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+    force: bool = typer.Option(False, "--force", help="Replace an existing backup file."),
+) -> None:
+    """Create a consistent, verified backup of the local archive."""
+    if not database.is_file():
+        console.print("[red]Archive database not found.[/red]")
+        raise typer.Exit(code=1)
+    try:
+        destination = ArchiveStore(database).backup_to(output, overwrite=force)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        console.print(f"[red]Backup failed:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    console.print(f"[green]Backup created and verified:[/green] {destination}")
+
+
+@app.command()
+def restore(
+    backup_file: Path = typer.Argument(..., exists=True, readable=True),
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+    force: bool = typer.Option(False, "--force", help="Replace an existing archive database."),
+) -> None:
+    """Restore a verified ContextVault backup into the selected database path."""
+    try:
+        destination = ArchiveStore.restore_from(
+            backup_file, database, overwrite=force
+        )
+        issues = ArchiveStore(destination).verify()
+        if issues:
+            raise sqlite3.DatabaseError("; ".join(issues))
+    except (OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
+        console.print(f"[red]Restore failed:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    console.print(f"[green]Archive restored and verified:[/green] {destination}")
+
+
+@app.command()
 def search(
     query: str = typer.Argument(...),
     database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
