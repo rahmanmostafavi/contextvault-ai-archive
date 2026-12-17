@@ -57,7 +57,8 @@ def import_archive_command(
         raise typer.Exit(code=2) from exc
     conversation_count, message_count = store.counts()
     console.print(
-        f"[green]Imported {imported} conversations.[/green] "
+        f"[green]Import complete: {summary.added} new, {summary.updated} updated, "
+        f"{summary.unchanged} unchanged.[/green] "
         f"Archive now contains {conversation_count} conversations and "
         f"{message_count} messages. Database: {database.resolve()}"
     )
