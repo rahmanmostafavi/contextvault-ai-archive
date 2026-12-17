@@ -14,37 +14,20 @@ def invalid_citations(answer: str, retrieved_count: int) -> list[int]:
     cited = {int(number) for number in re.findall(r"(?<!\w)\[(\d+)\]", answer)}
     return sorted(number for number in cited if number < 1 or number > retrieved_count)
 
-def ask_archive(
-    database: Path,
-    question: str,
-    *,
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2",
-    llm_model: str = "llama3.2",
-    ollama_url: str = "http://127.0.0.1:11434",
-    limit: int = 8,
-    timeout: int = 180,
-) -> str:
-    """Answer from retrieved archive excerpts using a local Ollama server."""
-    if not question.strip():
-        raise ValueError("Question cannot be empty.")
-    if not 1 <= limit <= 20:
-        raise ValueError("Context limit must be between 1 and 20.")
-    from contextvault.semantic import semantic_search
-
-    matches = semantic_search(database, question, limit=limit, model_name=embedding_model)
-    if not matches:
-        return "No relevant archive messages were retrieved; no answer can be grounded."
-    context = "\n\n".join(
-        f"[{i}] source={item.source}; conversation={item.conversation_id}; "
-        f"title={item.title!r}; role={item.role}\n{item.content}"
-        for i, item in enumerate(matches, start=1)
-    )
-    prompt = (
-        "Answer the user's question using only the archive excerpts below. "
-        "If the excerpts do not contain enough evidence, say so explicitly. "
-        "Cite supporting excerpts inline as [1], [2], etc. Do not invent facts.\n\n"
-        f"ARCHIVE EXCERPTS:\n{context}\n\nQUESTION: {question}"
-    )
+def build_prompt(question: str, matches: list) -> str:
+    """Build a grounded prompt while treating retrieved archive text as untrusted data."""
+    excerpts = [
+        {
+            "citation": index,
+            "source": item.source,
+            "conversation_id": item.conversation_id,
+            "title": item.title,
+            "role": item.role,
+            "content": item.content,
+        }
+        for index, item in enumerate(matches, start=1)
+    ]
+    prompt = build_prompt(question, matches)
     endpoint = ollama_url.rstrip("/") + "/api/generate"
     payload = json.dumps(
         {"model": llm_model, "prompt": prompt, "stream": False},
