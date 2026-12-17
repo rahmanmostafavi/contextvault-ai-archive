@@ -295,6 +295,22 @@ class ArchiveStore:
                 connection.execute(
                     "DELETE FROM messages WHERE conversation_id = ?", (db_conversation_id,)
                 )
+                connection.execute(
+                    """
+                    DELETE FROM message_attachments
+                    WHERE conversation_id = ? AND message_ordinal >= ?
+                    """,
+                    (db_conversation_id, len(conversation.messages)),
+                )
+                connection.execute(
+                    """
+                    DELETE FROM attachment_blobs
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM message_attachments
+                        WHERE message_attachments.sha256 = attachment_blobs.sha256
+                    )
+                    """
+                )
                 for ordinal, message in enumerate(conversation.messages):
                     cursor = connection.execute(
                         """
@@ -420,7 +436,7 @@ class ArchiveStore:
     @staticmethod
     def _safe_attachment_name(value: str) -> str:
         name = Path(value).name
-        name = re.sub(r'[<>:"/\\\\|?*\\x00-\\x1f]', "_", name).strip(" .")
+        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .")
         if not name or name in {".", ".."}:
             return "attachment"
         if name.split(".", 1)[0].upper() in {
