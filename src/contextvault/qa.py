@@ -8,7 +8,20 @@ import re
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+
+class _NoRedirectHandler(HTTPRedirectHandler):
+    """Prevent a local Ollama endpoint from redirecting archive data elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_local_request(request: Request, timeout: int):
+    """Open a request without following redirects to potentially remote hosts."""
+    return build_opener(_NoRedirectHandler).open(request, timeout=timeout)
 
 
 def invalid_citations(answer: str, retrieved_count: int) -> list[int]:
@@ -104,7 +117,7 @@ def ask_archive(
     ).encode("utf-8")
     request = Request(endpoint, data=payload, headers={"Content-Type": "application/json"})
     try:
-        with urlopen(request, timeout=timeout) as response:
+        with _open_local_request(request, timeout) as response:
             data = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         raise RuntimeError(f"Ollama returned HTTP {exc.code}. Check model/server settings.") from exc
