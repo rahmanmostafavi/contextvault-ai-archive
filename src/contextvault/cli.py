@@ -111,6 +111,74 @@ def attachments_command(
     console.print(table)
 
 
+@app.command("attachment-references")
+def attachment_references_command(
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+    source: str | None = typer.Option(None, "--source"),
+    conversation_id: str | None = typer.Option(None, "--conversation-id"),
+) -> None:
+    """Report referenced files and stored binaries that remain unmatched."""
+    if not database.is_file():
+        console.print("[yellow]Archive database not found.[/yellow]")
+        raise typer.Exit(code=1)
+    store = ArchiveStore(database)
+    references = store.list_attachment_references(source, conversation_id)
+    table = Table(title=f"Attachment references ({len(references)})")
+    table.add_column("Platform")
+    table.add_column("Conversation")
+    table.add_column("Message #", justify="right")
+    table.add_column("Reference")
+    table.add_column("Status")
+    table.add_column("Linked", justify="right")
+    for item in references:
+        table.add_row(
+            item.source, item.conversation_id, str(item.message_ordinal),
+            item.display_name, item.status, str(item.linked_files),
+        )
+    console.print(table)
+    unmatched = store.list_unmatched_attachments(source, conversation_id)
+    if unmatched:
+        unmatched_table = Table(title=f"Unmatched stored files ({len(unmatched)})")
+        unmatched_table.add_column("Conversation")
+        unmatched_table.add_column("Message #", justify="right")
+        unmatched_table.add_column("File")
+        unmatched_table.add_column("SHA-256")
+        for item in unmatched:
+            unmatched_table.add_row(
+                item.conversation_id, str(item.message_ordinal),
+                item.original_name, item.sha256[:16],
+            )
+        console.print(unmatched_table)
+    console.print(
+        f"References: {len(references)} · Missing: "
+        f"{sum(item.status == 'referenced_missing' for item in references)} · "
+        f"Unmatched stored files: {len(unmatched)}"
+    )
+
+
+@app.command("link-attachment")
+def link_attachment_command(
+    file: Path = typer.Argument(..., exists=True, readable=True),
+    source: str = typer.Option(..., "--source"),
+    conversation_id: str = typer.Option(..., "--conversation-id"),
+    message_ordinal: int = typer.Option(..., "--message-ordinal", min=0),
+    reference: str = typer.Option(..., "--reference", help="Exact reference value as shown by attachment-references."),
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+) -> None:
+    """Store a binary file and link it to an exact archive attachment reference."""
+    try:
+        added = ArchiveStore(database).link_attachment_to_reference(
+            file, source, conversation_id, message_ordinal, reference
+        )
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        console.print(f"[red]Reference linking failed:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    console.print(
+        "[green]Reference linked.[/green]"
+        if added else "[green]Reference link confirmed; file was already stored.[/green]"
+    )
+
+
 @app.command("export-attachments")
 def export_attachments_command(
     output_dir: Path = typer.Argument(...),
