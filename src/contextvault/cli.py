@@ -7,7 +7,7 @@ from rich.table import Table
 
 from contextvault import __version__
 from contextvault.exporters.markdown import export_markdown
-from contextvault.importers import import_json
+from contextvault.importers import import_archive
 
 app = typer.Typer(help="Local-first AI conversation archive toolkit.")
 console = Console()
@@ -24,7 +24,7 @@ def main(version: bool = typer.Option(False, "--version", help="Show version and
 def inspect(input_file: Path = typer.Argument(..., exists=True, readable=True)) -> None:
     """Preview a JSON export and summarize conversations detected by the generic importer."""
     try:
-        conversations = import_json(input_file)
+        conversations = import_archive(input_file)
     except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
         console.print(f"[red]Could not read input:[/red] {exc}")
         raise typer.Exit(code=2) from exc
