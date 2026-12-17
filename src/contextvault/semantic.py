@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -74,10 +75,10 @@ def semantic_search(
                     for (row, digest), vector in zip(missing, vectors, strict=True)
                 ],
             )
-        active_ids = [row["id"] for row in rows]
+        active_ids = {row["id"] for row in rows}
         connection.executemany(
             "DELETE FROM semantic_embeddings WHERE message_id = ?",
-            [(message_id,) for message_id in cached if message_id not in set(active_ids)],
+            [(message_id,) for message_id in cached if message_id not in active_ids],
         )
         query_vector = model.encode(
             query, normalize_embeddings=True, convert_to_numpy=True
