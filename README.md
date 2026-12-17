@@ -44,7 +44,7 @@ uv sync --extra desktop --extra dev
 uv run contextvault-desktop
 ```
 
-The desktop app supports background import, recent-conversation browsing, full-text search, message viewing, category and tag editing, source/category/tag filters, and Markdown/HTML/JSON export. Existing version 1, 2, and 3 databases are migrated automatically to schema version 4 without deleting conversations. Re-importing an identical conversation is a no-op; changed conversations are updated while user-assigned categories and tags are retained. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
+The desktop app supports background import, recent-conversation browsing, full-text search, message viewing, category and tag editing, source/category/tag filters, Markdown/HTML/JSON export, attaching local binary files to messages, and exporting stored attachments. Existing version 1, 2, and 3 databases are migrated automatically to schema version 4 without deleting conversations. Re-importing an identical conversation is a no-op; changed conversations are updated while user-assigned categories and tags are retained. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
 
 ```bash
 uv sync --extra dev
