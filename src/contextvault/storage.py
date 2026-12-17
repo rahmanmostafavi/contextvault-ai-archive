@@ -471,7 +471,7 @@ class ArchiveStore:
         digest = hashlib.sha256(content).hexdigest()
         original_name = self._safe_attachment_name(source_path.name)
         suffix = Path(original_name).suffix.lower()
-        if not re.fullmatch(r"\\.[a-z0-9]{1,10}", suffix):
+        if not re.fullmatch(r"\.[a-z0-9]{1,10}", suffix):
             suffix = ""
         stored_name = f"{digest}{suffix}"
         mime_type = mimetypes.guess_type(original_name)[0] or "application/octet-stream"
