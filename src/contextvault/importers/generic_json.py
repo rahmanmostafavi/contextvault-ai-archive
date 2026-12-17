@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
 from typing import Any
+
 from contextvault.models import Conversation, Message
+
 
 def _text_from_content(value: Any) -> str:
     if isinstance(value, str):
@@ -23,6 +25,7 @@ def _text_from_content(value: Any) -> str:
                 return value[key]
     return ""
 
+
 def _messages_from_list(items: Any) -> list[Message]:
     messages: list[Message] = []
     if not isinstance(items, list):
@@ -40,25 +43,33 @@ def _messages_from_list(items: Any) -> list[Message]:
         if not text.strip():
             continue
         timestamp = item.get("created_at") or item.get("timestamp") or item.get("date") or item.get("updated_at")
-        messages.append(Message(
-            role=str(role),
-            content=text,
-            created_at=str(timestamp) if timestamp is not None else None,
-            metadata={k: v for k, v in item.items() if k not in {"content", "text", "message"}},
-        ))
+        messages.append(
+            Message(
+                role=str(role),
+                content=text,
+                created_at=str(timestamp) if timestamp is not None else None,
+                metadata={
+                    key: value
+                    for key, value in item.items()
+                    if key not in {"content", "text", "message"}
+                },
+            )
+        )
     return messages
+
 
 def _conversation_candidates(data: Any) -> list[dict[str, Any]]:
     if isinstance(data, list):
-        return [x for x in data if isinstance(x, dict)]
+        return [item for item in data if isinstance(item, dict)]
     if isinstance(data, dict):
         for key in ("conversations", "chats", "threads", "items", "data"):
             value = data.get(key)
             if isinstance(value, list):
-                return [x for x in value if isinstance(x, dict)]
+                return [item for item in value if isinstance(item, dict)]
         if any(key in data for key in ("messages", "chat_messages", "mapping")):
             return [data]
     return []
+
 
 def import_json(path: Path) -> list[Conversation]:
     """Best-effort generic JSON importer; platform-specific adapters will follow."""
@@ -76,11 +87,19 @@ def import_json(path: Path) -> list[Conversation]:
         cid = item.get("uuid") or item.get("id") or item.get("conversation_id") or str(index)
         created = item.get("created_at") or item.get("created") or item.get("date_created")
         updated = item.get("updated_at") or item.get("modified_at")
-        conversations.append(Conversation(
-            conversation_id=str(cid), title=str(title), source="generic-json",
-            messages=messages,
-            created_at=str(created) if created is not None else None,
-            updated_at=str(updated) if updated is not None else None,
-            metadata={k: v for k, v in item.items() if k not in {"messages", "chat_messages"}},
-        ))
+        conversations.append(
+            Conversation(
+                conversation_id=str(cid),
+                title=str(title),
+                source="generic-json",
+                messages=messages,
+                created_at=str(created) if created is not None else None,
+                updated_at=str(updated) if updated is not None else None,
+                metadata={
+                    key: value
+                    for key, value in item.items()
+                    if key not in {"messages", "chat_messages"}
+                },
+            )
+        )
     return conversations
