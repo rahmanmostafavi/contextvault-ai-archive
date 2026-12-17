@@ -92,10 +92,10 @@ def test_desktop_loads_conversations_in_pages(tmp_path: Path) -> None:
 
     window = ContextVaultWindow(database)
     assert window.conversation_list.count() == 100
-    assert window.load_more_button.isVisible()
+    assert not window.load_more_button.isHidden()
     window.load_more_button.click()
     assert window.conversation_list.count() == 105
-    assert not window.load_more_button.isVisible()
+    assert window.load_more_button.isHidden()
     assert "105 shown" in window.archive_count.text()
     window.close()
     application.processEvents()
