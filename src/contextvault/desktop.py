@@ -82,7 +82,7 @@ class ArchiveAskWorker(QThread):
             from contextvault.qa import ask_archive
 
             self.completed.emit(ask_archive(self.database, self.question))
-        except Exception as exc:
+        except (ImportError, OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
