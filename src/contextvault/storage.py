@@ -763,6 +763,22 @@ class ArchiveStore:
             ).fetchall()
         return [AttachmentSummary(**dict(row)) for row in rows]
 
+    def get_attachment_content(self, sha256: str) -> bytes:
+        """Retrieve a stored binary by its SHA-256 digest."""
+        digest = sha256.strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError("Attachment SHA-256 must be a 64-character hexadecimal digest.")
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT content FROM attachment_blobs WHERE sha256 = ?", (digest,)
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"Stored attachment not found: {digest}")
+        content = bytes(row["content"])
+        if hashlib.sha256(content).hexdigest() != digest:
+            raise ValueError("Stored attachment failed its SHA-256 integrity check.")
+        return content
+
     def export_attachments(
         self,
         output_dir: Path,
