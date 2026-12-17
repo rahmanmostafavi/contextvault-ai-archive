@@ -413,6 +413,14 @@ class ArchiveStore:
             rows = connection.execute("SELECT t.name FROM tags t JOIN conversation_tags ct ON ct.tag_id = t.id WHERE ct.conversation_id = ? ORDER BY t.name COLLATE NOCASE", (database_id,)).fetchall()
         return [row["name"] for row in rows]
 
+    def list_sources(self) -> list[str]:
+        """Return distinct import sources currently present in the archive."""
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT DISTINCT source FROM conversations ORDER BY source COLLATE NOCASE"
+            ).fetchall()
+        return [row["source"] for row in rows]
+
     def list_categories(self) -> list[str]:
         with self._connection() as connection:
             rows = connection.execute("SELECT DISTINCT category FROM conversations WHERE category IS NOT NULL AND category != '' ORDER BY category COLLATE NOCASE").fetchall()
