@@ -527,7 +527,7 @@ class ContextVaultWindow(QMainWindow):
         for ordinal, message in enumerate(messages):
             role = html.escape(message.role)
             body = html.escape(message.content)
-            body = body.replace("\\n", "<br>")
+            body = body.replace("\n", "<br>")
             attachment_names = [str(name) for name in message.attachments]
             attachment_names.extend(stored_attachments.get(ordinal, []))
             attachments = ""
