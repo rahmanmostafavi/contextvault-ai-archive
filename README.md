@@ -54,6 +54,7 @@ uv run contextvault import path/to/conversations.json
 uv run contextvault search "project planning"
 uv sync --extra semantic
 uv run contextvault semantic-search "ideas related to project planning"
+uv run contextvault ask "What did I decide about project planning?" --model llama3.2
 uv run contextvault verify
 uv run contextvault attach ./report.pdf --source chatgpt --conversation-id CONVERSATION_ID --message-ordinal 0
 uv run contextvault attachments
@@ -71,7 +72,7 @@ uv run contextvault import path/to/conversations.json --database ./my-archive.sq
 uv run contextvault search "meeting notes" --database ./my-archive.sqlite3
 ```
 
-The `search` command supports SQLite FTS5 query syntax. The optional `semantic-search` command compares message meaning using the local `sentence-transformers/all-MiniLM-L6-v2` model; its first run downloads the model, and subsequent runs use cached embeddings. Install the optional dependencies with `uv sync --extra semantic`. Imported conversations are identified by their source platform and external conversation ID. Content fingerprints avoid rewriting identical conversations; changed exports update the matching record without creating duplicates.
+The `ask` command performs retrieval-augmented Q&A against your archive using semantic search and a local Ollama model. Install Ollama, pull a model (for example `ollama pull llama3.2`), install the `semantic` extra, and ensure Ollama is running locally. Answers cite retrieved excerpts with numbered markers; the archive and model inference remain on your machine. Configure the Ollama endpoint with `--ollama-url` and the context size with `--context-limit`.\n\nThe `search` command supports SQLite FTS5 query syntax. The optional `semantic-search` command compares message meaning using the local `sentence-transformers/all-MiniLM-L6-v2` model; its first run downloads the model, and subsequent runs use cached embeddings. Install the optional dependencies with `uv sync --extra semantic`. Imported conversations are identified by their source platform and external conversation ID. Content fingerprints avoid rewriting identical conversations; changed exports update the matching record without creating duplicates.
 
 Binary files can be added to a specific message with the `attach` command. The archive stores file bytes in SQLite, deduplicates identical content by SHA-256, records MIME type and size, and exports files under content-hash filenames. Each file is limited to 100 MiB by default. These binary files are included in normal archive backups and restores. Platform JSON import currently preserves attachment references/names but does not automatically locate and ingest the original binary files.\n\nJSON export uses a versioned ContextVault schema and preserves normalized message metadata and attachment names. ContextVault can re-import its own JSON format without losing the original source platform or normalized metadata. HTML export creates self-contained files and escapes imported content before rendering.
 

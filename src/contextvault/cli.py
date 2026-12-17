@@ -326,6 +326,39 @@ def semantic_search_command(
     console.print(table)
 
 
+@app.command("ask")
+def ask(
+    question: str = typer.Argument(...),
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+    embedding_model: str = typer.Option(
+        "sentence-transformers/all-MiniLM-L6-v2", "--embedding-model"
+    ),
+    llm_model: str = typer.Option("llama3.2", "--model"),
+    ollama_url: str = typer.Option("http://127.0.0.1:11434", "--ollama-url"),
+    limit: int = typer.Option(8, "--context-limit", min=1, max=20),
+) -> None:
+    """Answer questions from archive content using local semantic retrieval + Ollama."""
+    if not database.exists():
+        console.print("[yellow]Archive database not found. Run 'contextvault import' first.[/yellow]")
+        raise typer.Exit(code=1)
+    try:
+        from contextvault.qa import ask_archive
+
+        answer = ask_archive(
+            database, question, embedding_model=embedding_model,
+            llm_model=llm_model, ollama_url=ollama_url, limit=limit,
+        )
+    except ImportError as exc:
+        console.print(
+            "[red]Semantic dependencies missing.[/red] Install with: uv sync --extra semantic"
+        )
+        raise typer.Exit(code=2) from exc
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        console.print(f"[red]Archive Q&A failed:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    console.print(answer)
+
+
 @app.command()
 def verify(
     database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
