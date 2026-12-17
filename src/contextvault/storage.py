@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
+import tempfile
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -299,6 +301,73 @@ class ArchiveStore:
             ).fetchall()
         return [SearchResult(**dict(row)) for row in rows]
 
+
+    @staticmethod
+    def _atomic_database_copy(source_path: Path, destination: Path, overwrite: bool) -> Path:
+        source_path = Path(source_path).expanduser().resolve()
+        destination = Path(destination).expanduser().resolve()
+        if not source_path.is_file():
+            raise FileNotFoundError(f"Source database not found: {source_path}")
+        if source_path == destination:
+            raise ValueError("Source and destination database paths must be different.")
+        if destination.exists() and not overwrite:
+            raise FileExistsError(f"Destination already exists: {destination}")
+
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
+        )
+        os.close(descriptor)
+        temporary = Path(temporary_name)
+        try:
+            with sqlite3.connect(source_path, timeout=30) as source:
+                with sqlite3.connect(temporary, timeout=30) as target:
+                    source.backup(target)
+                    integrity = target.execute("PRAGMA integrity_check").fetchone()[0]
+                    if integrity != "ok":
+                        raise sqlite3.DatabaseError(
+                            f"Database copy failed integrity check: {integrity}"
+                        )
+            os.replace(temporary, destination)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return destination
+
+    def backup_to(self, destination: Path, *, overwrite: bool = False) -> Path:
+        """Create a consistent SQLite backup, including committed WAL data."""
+        return self._atomic_database_copy(self.path, destination, overwrite)
+
+    @classmethod
+    def restore_from(
+        cls, backup: Path, destination: Path, *, overwrite: bool = False
+    ) -> Path:
+        """Restore a verified ContextVault backup using SQLite's online backup API."""
+        backup = Path(backup).expanduser().resolve()
+        if not backup.is_file():
+            raise FileNotFoundError(f"Backup file not found: {backup}")
+        if backup == Path(destination).expanduser().resolve():
+            raise ValueError("Backup and destination paths must be different.")
+
+        with sqlite3.connect(f"file:{backup.as_posix()}?mode=ro", uri=True) as connection:
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if integrity != "ok":
+                raise sqlite3.DatabaseError(f"Backup integrity check failed: {integrity}")
+            if version != _SCHEMA_VERSION:
+                raise ValueError(
+                    f"Unsupported backup schema version {version}; "
+                    f"expected {_SCHEMA_VERSION}."
+                )
+            required = {"conversations", "messages", "message_search"}
+            tables = {
+                row[0] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
+                )
+            }
+            if not required.issubset(tables):
+                raise ValueError("File is not a valid ContextVault archive backup.")
+
+        return cls._atomic_database_copy(backup, destination, overwrite)
 
     def verify(self) -> list[str]:
         """Check SQLite integrity, foreign keys, and FTS5 index consistency."""
