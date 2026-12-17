@@ -298,7 +298,7 @@ class ContextVaultWindow(QMainWindow):
         source, external_id = selection
         try:
             found = self.store.get_conversation_by_external_id(source, external_id)
-        except Exception as exc:
+        except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
             QMessageBox.warning(self, "Could not open conversation", str(exc))
             return
         if found is None:
