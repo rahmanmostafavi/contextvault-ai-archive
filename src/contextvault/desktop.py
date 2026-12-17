@@ -479,7 +479,7 @@ class ContextVaultWindow(QMainWindow):
             return
         confirmation = QMessageBox.question(
             self, "Clear local archive",
-            "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\\n\\nThis cannot be undone. Continue?",
+            "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
