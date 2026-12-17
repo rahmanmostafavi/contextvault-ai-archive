@@ -18,8 +18,8 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 - Filter the desktop archive by source platform, category, or tag
 - Export to Markdown, standalone HTML, or versioned normalized JSON, with lossless ContextVault JSON re-import
 - PySide6 desktop interface for importing, browsing, searching, and exporting
-- Command-line interface for inspection, import, search, verification, and conversion
-- No cloud upload; data stays on your machine
+- Command-line interface for inspection, import, search, verification, backup, restore, and conversion
+- Verified SQLite backup and restore commands using SQLite's online backup API\n- No cloud upload; data stays on your machine
 
 ## Quick start
 
