@@ -97,6 +97,7 @@ class ContextVaultWindow(QMainWindow):
         self.current_database_id: int | None = None
         self.current_conversation: Conversation | None = None
         self.import_worker: ImportWorker | None = None
+        self.ask_worker: ArchiveAskWorker | None = None
         self._attachment_tempdir = tempfile.TemporaryDirectory(
             prefix="contextvault-attachments-", ignore_cleanup_errors=True
         )
