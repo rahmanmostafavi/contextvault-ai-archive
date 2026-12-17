@@ -1021,6 +1021,15 @@ class ArchiveStore:
             rows = connection.execute("SELECT DISTINCT category FROM conversations WHERE category IS NOT NULL AND category != '' ORDER BY category COLLATE NOCASE").fetchall()
         return [row["category"] for row in rows]
 
+    def clear_archive(self) -> None:
+        """Permanently remove all imported conversations and archive metadata/files."""
+        with self._connection() as connection:
+            connection.execute("DELETE FROM message_search")
+            connection.execute("DELETE FROM conversations")
+            connection.execute("DELETE FROM tags")
+            # Schema v5 uses cascading references for linked attachment records.
+            connection.execute("DELETE FROM attachment_blobs")
+
     def list_tags(self) -> list[tuple[str, int]]:
         with self._connection() as connection:
             rows = connection.execute("SELECT t.name, COUNT(ct.conversation_id) AS usage_count FROM tags t LEFT JOIN conversation_tags ct ON ct.tag_id = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE").fetchall()

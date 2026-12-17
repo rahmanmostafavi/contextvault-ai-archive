@@ -57,6 +57,12 @@ def _attachments(raw_attachments: Any, raw_files: Any) -> list[str]:
     return result
 
 
+def _clean_export_text(value: str) -> str:
+    """Remove unsupported-device placeholder text emitted by some exports."""
+    placeholder = "This block is not supported on your current device yet."
+    return "\n".join(line for line in value.splitlines() if line.strip() != placeholder).strip()
+
+
 def import_claude(path: Path) -> list[Conversation]:
     """Load Claude's conversations.json export into normalized conversations."""
     with path.open("r", encoding="utf-8-sig") as file:
@@ -73,7 +79,7 @@ def import_claude(path: Path) -> list[Conversation]:
         for raw in item["chat_messages"]:
             if not isinstance(raw, dict):
                 continue
-            content = _text(raw.get("text", raw.get("content", "")))
+            content = _clean_export_text(_text(raw.get("text", raw.get("content", ""))))
             attachment_refs = _attachments(raw.get("attachments"), raw.get("files"))
             if not content.strip() and not attachment_refs:
                 continue
