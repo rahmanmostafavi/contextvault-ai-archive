@@ -110,3 +110,36 @@ def test_attachment_export_refuses_to_overwrite_unrelated_file(tmp_path: Path) -
 
     with pytest.raises(FileExistsError, match="Refusing to overwrite"):
         store.export_attachments(output)
+
+
+def test_reimport_keeps_attachment_only_when_message_is_unchanged(tmp_path: Path) -> None:
+    store = _store_with_conversation(tmp_path)
+    source_file = tmp_path / "linked.txt"
+    source_file.write_text("linked to first message", encoding="utf-8")
+    store.add_attachment(source_file, "chatgpt", "attachment-test", 0)
+
+    unchanged = Conversation(
+        conversation_id="attachment-test",
+        title="Renamed title",
+        source="chatgpt",
+        messages=[
+            Message(role="user", content="Please inspect this file."),
+            Message(role="assistant", content="The file is attached."),
+        ],
+    )
+    store.import_conversations([unchanged])
+    assert len(store.list_attachments()) == 1
+
+    changed = Conversation(
+        conversation_id="attachment-test",
+        title="Changed message",
+        source="chatgpt",
+        messages=[
+            Message(role="user", content="This is now a different message."),
+            Message(role="assistant", content="The file is attached."),
+        ],
+    )
+    store.import_conversations([changed])
+    assert store.list_attachments() == []
+    with sqlite3.connect(store.path) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM attachment_blobs").fetchone()[0] == 0
