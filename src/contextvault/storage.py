@@ -191,7 +191,7 @@ class ArchiveStore:
             return []
         if not 1 <= limit <= 500:
             raise ValueError("Search limit must be between 1 and 500.")
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute(
                 """
                 SELECT c.external_id AS conversation_id, c.source, c.title,
@@ -209,7 +209,7 @@ class ArchiveStore:
 
     def counts(self) -> tuple[int, int]:
         """Return (conversation_count, message_count)."""
-        with self._connect() as connection:
+        with self._connection() as connection:
             conversations = connection.execute(
                 "SELECT COUNT(*) FROM conversations"
             ).fetchone()[0]
