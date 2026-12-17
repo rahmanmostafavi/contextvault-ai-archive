@@ -26,6 +26,7 @@ uv sync --extra dev
 uv run contextvault inspect path/to/conversations.json
 uv run contextvault import path/to/conversations.json
 uv run contextvault search "project planning"
+uv run contextvault verify
 uv run contextvault convert path/to/conversations.json --format markdown --output ./markdown-export
 uv run contextvault convert path/to/conversations.json --format html --output ./html-export
 uv run contextvault convert path/to/conversations.json --format json --output ./archive.json
