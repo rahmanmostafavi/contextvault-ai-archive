@@ -96,3 +96,27 @@ def test_import_claude_deduplicates_attachment_references(tmp_path: Path) -> Non
         "notes.txt",
         "file_uuid:uuid-1",
     ]
+
+
+def test_claude_import_removes_unsupported_device_placeholder(tmp_path: Path) -> None:
+    source = tmp_path / "conversations.json"
+    source.write_text(
+        json.dumps(
+            [{
+                "uuid": "synthetic-placeholder-test",
+                "name": "Placeholder filtering",
+                "chat_messages": [{
+                    "sender": "assistant",
+                    "text": "متن فارسی\nThis block is not supported on your current device yet.\nEnglish text retained",
+                }],
+            }]
+        ),
+        encoding="utf-8",
+    )
+
+    result = import_claude(source)
+
+    assert len(result) == 1
+    assert "متن فارسی" in result[0].messages[0].content
+    assert "English text retained" in result[0].messages[0].content
+    assert "This block is not supported" not in result[0].messages[0].content
