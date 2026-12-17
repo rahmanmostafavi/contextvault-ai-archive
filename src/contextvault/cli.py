@@ -51,6 +51,85 @@ def inspect(input_file: Path = typer.Argument(..., exists=True, readable=True)) 
         console.print(f"[yellow]Warning:[/yellow] {warning}")
 
 
+@app.command()
+def attach(
+    file: Path = typer.Argument(..., exists=True, readable=True),
+    source: str = typer.Option(..., "--source", help="Source platform, e.g. claude or chatgpt."),
+    conversation_id: str = typer.Option(..., "--conversation-id"),
+    message_ordinal: int = typer.Option(..., "--message-ordinal", min=0),
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+) -> None:
+    """Store a binary file inside the archive and link it to a message."""
+    try:
+        added = ArchiveStore(database).add_attachment(
+            file, source, conversation_id, message_ordinal
+        )
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        console.print(f"[red]Attachment failed:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    if added:
+        console.print(f"[green]Attachment stored:[/green] {file.name}")
+    else:
+        console.print("[yellow]This file is already attached to that message.[/yellow]")
+
+
+@app.command("attachments")
+def attachments_command(
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+    source: str | None = typer.Option(None, "--source"),
+    conversation_id: str | None = typer.Option(None, "--conversation-id"),
+) -> None:
+    """List binary attachments stored in the local archive."""
+    if not database.is_file():
+        console.print("[yellow]Archive database not found.[/yellow]")
+        raise typer.Exit(code=1)
+    items = ArchiveStore(database).list_attachments(source, conversation_id)
+    if not items:
+        console.print("[yellow]No stored binary attachments found.[/yellow]")
+        return
+    table = Table(title=f"Stored attachments ({len(items)})")
+    table.add_column("Platform")
+    table.add_column("Conversation ID")
+    table.add_column("Message #", justify="right")
+    table.add_column("File")
+    table.add_column("Size", justify="right")
+    table.add_column("SHA-256")
+    for item in items:
+        table.add_row(
+            item.source,
+            item.conversation_id,
+            str(item.message_ordinal),
+            item.original_name,
+            str(item.size_bytes),
+            item.sha256[:16],
+        )
+    console.print(table)
+
+
+@app.command("export-attachments")
+def export_attachments_command(
+    output_dir: Path = typer.Argument(...),
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+    source: str | None = typer.Option(None, "--source"),
+    conversation_id: str | None = typer.Option(None, "--conversation-id"),
+) -> None:
+    """Export stored binary attachments to a directory using safe hash-based names."""
+    if not database.is_file():
+        console.print("[red]Archive database not found.[/red]")
+        raise typer.Exit(code=1)
+    try:
+        files = ArchiveStore(database).export_attachments(
+            output_dir, source=source, external_id=conversation_id
+        )
+    except (OSError, sqlite3.Error) as exc:
+        console.print(f"[red]Attachment export failed:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    console.print(
+        f"[green]Exported {len(files)} unique attachment file(s) to "
+        f"{output_dir.expanduser().resolve()}[/green]"
+    )
+
+
 @app.command("import")
 def import_archive_command(
     input_file: Path = typer.Argument(..., exists=True, readable=True),
