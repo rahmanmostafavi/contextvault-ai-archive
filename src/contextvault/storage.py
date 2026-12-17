@@ -414,6 +414,43 @@ class ArchiveStore:
                             str(db_conversation_id), str(cursor.lastrowid), conversation.source,
                         ),
                     )
+                    reference_values = list(dict.fromkeys(
+                        value.strip() for value in message.attachments
+                        if isinstance(value, str) and value.strip()
+                    ))
+                    for reference_value in reference_values:
+                        display_name = (
+                            reference_value.split(":", 1)[1]
+                            if reference_value.startswith("file_uuid:")
+                            else reference_value
+                        )
+                        connection.execute(
+                            """INSERT INTO attachment_references
+                               (conversation_id, message_ordinal, reference_value, display_name)
+                               VALUES (?, ?, ?, ?)
+                               ON CONFLICT(conversation_id, message_ordinal, reference_value)
+                               DO UPDATE SET display_name = excluded.display_name""",
+                            (db_conversation_id, ordinal, reference_value, display_name),
+                        )
+                    if reference_values:
+                        placeholders = ",".join("?" for _ in reference_values)
+                        connection.execute(
+                            f"""DELETE FROM attachment_references
+                                WHERE conversation_id = ? AND message_ordinal = ?
+                                  AND reference_value NOT IN ({placeholders})""",
+                            (db_conversation_id, ordinal, *reference_values),
+                        )
+                    else:
+                        connection.execute(
+                            """DELETE FROM attachment_references
+                               WHERE conversation_id = ? AND message_ordinal = ?""",
+                            (db_conversation_id, ordinal),
+                        )
+                connection.execute(
+                    """DELETE FROM attachment_references
+                       WHERE conversation_id = ? AND message_ordinal >= ?""",
+                    (db_conversation_id, len(conversation.messages)),
+                )
         return ImportSummary(added=added, updated=updated, unchanged=unchanged)
 
     def search(self, query: str, limit: int = 50) -> list[SearchResult]:
