@@ -207,6 +207,51 @@ class ArchiveStore:
             ).fetchall()
         return [SearchResult(**dict(row)) for row in rows]
 
+
+    def verify(self) -> list[str]:
+        """Check SQLite integrity, foreign keys, and FTS5 index consistency."""
+        issues: list[str] = []
+        with self._connection() as connection:
+            integrity = [
+                row[0] for row in connection.execute("PRAGMA integrity_check").fetchall()
+            ]
+            if integrity != ["ok"]:
+                issues.extend(f"SQLite integrity: {result}" for result in integrity)
+
+            foreign_keys = connection.execute("PRAGMA foreign_key_check").fetchall()
+            if foreign_keys:
+                issues.append(f"Foreign-key violations: {len(foreign_keys)}")
+
+            orphaned_index_rows = connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM message_search AS s
+                LEFT JOIN messages AS m ON m.id = CAST(s.message_id AS INTEGER)
+                WHERE m.id IS NULL
+                """
+            ).fetchone()[0]
+            missing_index_rows = connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM messages AS m
+                LEFT JOIN message_search AS s
+                    ON CAST(s.message_id AS INTEGER) = m.id
+                WHERE s.rowid IS NULL
+                """
+            ).fetchone()[0]
+            if orphaned_index_rows:
+                issues.append(f"Orphaned full-text index entries: {orphaned_index_rows}")
+            if missing_index_rows:
+                issues.append(f"Messages missing from full-text index: {missing_index_rows}")
+
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if version != _SCHEMA_VERSION:
+                issues.append(
+                    f"Unexpected database schema version: {version}; "
+                    f"expected {_SCHEMA_VERSION}"
+                )
+        return issues
+
     def counts(self) -> tuple[int, int]:
         """Return (conversation_count, message_count)."""
         with self._connection() as connection:
