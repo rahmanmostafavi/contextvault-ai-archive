@@ -24,7 +24,8 @@ def sample_conversation() -> Conversation:
 
 def test_import_counts_and_search(tmp_path: Path) -> None:
     store = ArchiveStore(tmp_path / "archive.sqlite3")
-    assert store.import_conversations([sample_conversation()]) == 1
+    result = store.import_conversations([sample_conversation()])
+    assert (result.added, result.updated, result.unchanged) == (1, 0, 0)
     assert store.counts() == (1, 2)
 
     results = store.search("FTS5")
@@ -37,9 +38,12 @@ def test_import_counts_and_search(tmp_path: Path) -> None:
 def test_reimport_replaces_messages_without_duplicates(tmp_path: Path) -> None:
     store = ArchiveStore(tmp_path / "archive.sqlite3")
     conversation = sample_conversation()
-    store.import_conversations([conversation])
+    first = store.import_conversations([conversation])
+    repeated = store.import_conversations([conversation])
+    assert (first.added, repeated.unchanged) == (1, 1)
     conversation.messages = [Message(role="assistant", content="Updated archive content.")]
-    store.import_conversations([conversation])
+    changed = store.import_conversations([conversation])
+    assert (changed.updated, changed.unchanged) == (1, 0)
 
     assert store.counts() == (1, 1)
     assert store.search("FTS5") == []
@@ -70,3 +74,30 @@ def test_failed_import_rolls_back_transaction(tmp_path: Path) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         store.import_conversations([valid, invalid])
     assert store.counts() == (0, 0)
+
+
+def test_import_summary_counts_mixed_batch_and_preserves_user_organization(tmp_path: Path) -> None:
+    store = ArchiveStore(tmp_path / "archive.sqlite3")
+    original = sample_conversation()
+    store.import_conversations([original])
+    summary = store.list_conversations()[0]
+    store.set_category(summary.database_id, "Research")
+    store.set_tags(summary.database_id, ["Important"])
+
+    unchanged = sample_conversation()
+    changed = sample_conversation()
+    changed.title = "Updated title"
+    added = Conversation(
+        conversation_id="new-conversation",
+        title="New conversation",
+        source="claude",
+        messages=[Message(role="user", content="New material")],
+    )
+    result = store.import_conversations([unchanged, changed, added])
+
+    assert (result.added, result.updated, result.unchanged) == (1, 1, 1)
+    stored = store.get_conversation_by_external_id("chatgpt", "conv-1")
+    assert stored is not None
+    assert stored[0].title == "Updated title"
+    assert store.get_tags(summary.database_id) == ["Important"]
+    assert store.get_conversation(summary.database_id)[0].category == "Research"
