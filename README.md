@@ -13,6 +13,8 @@ ContextVault is a privacy-first toolkit for importing, normalizing, storing, sea
 - Normalize conversations into a platform-independent format
 - Store conversations and messages in a local SQLite database
 - Search message content locally with SQLite FTS5
+- Organize conversations with editable categories and reusable tags
+- Filter the desktop archive by source platform, category, or tag
 - Export to Markdown, standalone HTML, or versioned normalized JSON, with lossless ContextVault JSON re-import
 - PySide6 desktop interface for importing, browsing, searching, and exporting
 - Command-line interface for inspection, import, search, verification, and conversion
@@ -37,7 +39,7 @@ uv sync --extra desktop --extra dev
 uv run contextvault-desktop
 ```
 
-The desktop app supports background import, recent-conversation browsing, full-text search, message viewing, and Markdown/HTML/JSON export. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
+The desktop app supports background import, recent-conversation browsing, full-text search, message viewing, category and tag editing, source/category/tag filters, and Markdown/HTML/JSON export. Existing version 1 databases are migrated automatically to the current schema without deleting conversations. Its default database is stored at `~/.contextvault/archive.sqlite3`. The app does not upload archive data.
 
 ```bash
 uv sync --extra dev
