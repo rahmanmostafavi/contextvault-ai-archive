@@ -233,27 +233,100 @@ class ContextVaultWindow(QMainWindow):
             """
         )
 
+    @staticmethod
+    def _populate_filter(combo: QComboBox, placeholder: str, values: list[str]) -> None:
+        selected = combo.currentData()
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem(placeholder, None)
+        for value in values:
+            combo.addItem(value, value)
+        index = combo.findData(selected)
+        if index >= 0:
+            combo.setCurrentIndex(index)
+        combo.blockSignals(False)
+
+    def apply_filters(self) -> None:
+        self.search_input.clear()
+        self.refresh_conversations()
+
     def refresh_conversations(self) -> None:
         self.store = ArchiveStore(self.database)
+        self._populate_filter(self.source_filter, "All sources", self.store.list_sources())
+        self._populate_filter(self.category_filter, "All categories", self.store.list_categories())
+        self._populate_filter(
+            self.tag_filter, "All tags", [name for name, _count in self.store.list_tags()]
+        )
         self.conversation_list.clear()
-        summaries = self.store.list_conversations()
+        summaries = self.store.list_conversations(
+            source=self.source_filter.currentData(),
+            category=self.category_filter.currentData(),
+            tag=self.tag_filter.currentData(),
+        )
         for summary in summaries:
             item = QListWidgetItem(
-                f"{summary.title}\n{summary.source.upper()}  ·  "
+                f"{summary.title}\\n{summary.source.upper()}  ·  "
                 f"{summary.message_count} messages"
             )
-            item.setData(
-                Qt.ItemDataRole.UserRole,
-                (summary.source, summary.external_id),
-            )
+            item.setData(Qt.ItemDataRole.UserRole, (summary.source, summary.external_id))
             self.conversation_list.addItem(item)
         conversation_count, message_count = self.store.counts()
         self.archive_count.setText(
-            f"{conversation_count:,} conversations  ·  {message_count:,} messages"
+            f"{len(summaries):,} shown  ·  {conversation_count:,} total  ·  "
+            f"{message_count:,} messages"
         )
-        self.results_label.setText("Recent conversations")
+        filtered = any((self.source_filter.currentData(), self.category_filter.currentData(), self.tag_filter.currentData()))
+        self.results_label.setText("Filtered conversations" if filtered else "Recent conversations")
         self.statusBar().showMessage(f"Archive loaded · {self.database}")
 
+    def _update_conversation_metadata(self) -> None:
+        if self.current_database_id is None:
+            return
+        found = self.store.get_conversation(self.current_database_id)
+        if found is None:
+            return
+        summary, _messages = found
+        tags = self.store.get_tags(self.current_database_id)
+        details = [summary.source.upper(), f"{summary.message_count} messages"]
+        if summary.created_at:
+            details.append(summary.created_at)
+        if summary.category:
+            details.append(f"Category: {summary.category}")
+        if tags:
+            details.append("Tags: " + ", ".join(tags))
+        self.conversation_meta.setText("  ·  ".join(details))
+
+    def edit_category(self) -> None:
+        if self.current_database_id is None:
+            return
+        found = self.store.get_conversation(self.current_database_id)
+        if found is None:
+            return
+        summary, _messages = found
+        category, accepted = QInputDialog.getText(
+            self, "Conversation category", "Category (leave blank to clear):",
+            text=summary.category or "",
+        )
+        if accepted:
+            self.store.set_category(self.current_database_id, category or None)
+            self._update_conversation_metadata()
+            self.refresh_conversations()
+
+    def edit_tags(self) -> None:
+        if self.current_database_id is None:
+            return
+        tags = ", ".join(self.store.get_tags(self.current_database_id))
+        value, accepted = QInputDialog.getText(
+            self, "Conversation tags", "Comma-separated tags (blank to clear):",
+            text=tags,
+        )
+        if accepted:
+            self.store.set_tags(
+                self.current_database_id,
+                [tag.strip() for tag in value.split(",") if tag.strip()],
+            )
+            self._update_conversation_metadata()
+            self.refresh_conversations()
     def import_archive(self) -> None:
         if self.import_worker is not None and self.import_worker.isRunning():
             return
@@ -331,6 +404,7 @@ class ContextVaultWindow(QMainWindow):
             return
         summary, messages = found
         self.current_selection = (source, external_id)
+        self.current_database_id = summary.database_id
         self.current_conversation = Conversation(
             conversation_id=summary.external_id,
             title=summary.title,
@@ -348,10 +422,7 @@ class ContextVaultWindow(QMainWindow):
             ],
         )
         self.conversation_title.setText(summary.title)
-        self.conversation_meta.setText(
-            f"{summary.source.upper()}  ·  {summary.message_count} messages"
-            + (f"  ·  {summary.created_at}" if summary.created_at else "")
-        )
+        self._update_conversation_metadata()
         blocks: list[str] = []
         for message in messages:
             role = html.escape(message.role)
