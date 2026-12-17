@@ -1,0 +1,399 @@
+"""PySide6 desktop application for browsing a local ContextVault archive."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QThread, Qt, Signal
+from PySide6.QtGui import QAction, QFont
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QSplitter,
+    QStatusBar,
+    QTextBrowser,
+    QVBoxLayout,
+    QWidget,
+)
+
+from contextvault.exporters.html import export_html
+from contextvault.exporters.json_archive import export_json
+from contextvault.exporters.markdown import export_markdown
+from contextvault.importers import import_archive
+from contextvault.models import Conversation, Message
+from contextvault.storage import ArchiveStore, SearchResult
+
+DEFAULT_DATABASE = Path.home() / ".contextvault" / "archive.sqlite3"
+
+
+class ImportWorker(QThread):
+    """Run parsing and transactional persistence outside the UI thread."""
+
+    completed = Signal(int, int, str)
+    failed = Signal(str)
+
+    def __init__(self, source: Path, database: Path) -> None:
+        super().__init__()
+        self.source = source
+        self.database = database
+
+    def run(self) -> None:
+        try:
+            conversations = import_archive(self.source)
+            store = ArchiveStore(self.database)
+            imported = store.import_conversations(conversations)
+            conversation_count, message_count = store.counts()
+            self.completed.emit(imported, conversation_count, f"{message_count} messages")
+        except Exception as exc:  # UI boundary: surface parser and storage failures.
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+class ContextVaultWindow(QMainWindow):
+    """Main archive browser window."""
+
+    def __init__(self, database: Path = DEFAULT_DATABASE) -> None:
+        super().__init__()
+        self.database = database
+        self.store = ArchiveStore(database)
+        self.current_selection: tuple[str, str] | None = None
+        self.current_conversation: Conversation | None = None
+        self.import_worker: ImportWorker | None = None
+
+        self.setWindowTitle("ContextVault — AI Conversation Archive")
+        self.resize(1180, 760)
+        self.setMinimumSize(820, 560)
+        self._build_ui()
+        self._apply_style()
+        self.refresh_conversations()
+
+    def _build_ui(self) -> None:
+        central = QWidget()
+        root = QVBoxLayout(central)
+        root.setContentsMargins(18, 16, 18, 14)
+        root.setSpacing(12)
+
+        header = QHBoxLayout()
+        brand = QVBoxLayout()
+        title = QLabel("ContextVault")
+        title.setObjectName("appTitle")
+        subtitle = QLabel("Your conversations. Stored locally. Searchable anytime.")
+        subtitle.setObjectName("subtitle")
+        brand.addWidget(title)
+        brand.addWidget(subtitle)
+        header.addLayout(brand)
+        header.addStretch(1)
+
+        self.import_button = QPushButton("Import archive")
+        self.import_button.setObjectName("primaryButton")
+        self.import_button.clicked.connect(self.import_archive)
+        self.export_button = QPushButton("Export selected")
+        self.export_button.clicked.connect(self.export_selected)
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.clicked.connect(self.refresh_conversations)
+        header.addWidget(self.import_button)
+        header.addWidget(self.export_button)
+        header.addWidget(self.refresh_button)
+        root.addLayout(header)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        side_layout = QVBoxLayout(sidebar)
+        side_layout.setContentsMargins(12, 12, 12, 12)
+        side_layout.setSpacing(10)
+
+        side_title = QLabel("ARCHIVE")
+        side_title.setObjectName("sectionLabel")
+        side_layout.addWidget(side_title)
+
+        search_row = QHBoxLayout()
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Search all messages…")
+        self.search_input.returnPressed.connect(self.search_archive)
+        self.search_button = QPushButton("Search")
+        self.search_button.clicked.connect(self.search_archive)
+        search_row.addWidget(self.search_input, 1)
+        search_row.addWidget(self.search_button)
+        side_layout.addLayout(search_row)
+
+        self.results_label = QLabel("Recent conversations")
+        self.results_label.setObjectName("mutedLabel")
+        side_layout.addWidget(self.results_label)
+
+        self.conversation_list = QListWidget()
+        self.conversation_list.setObjectName("conversationList")
+        self.conversation_list.currentItemChanged.connect(self.open_selected_item)
+        side_layout.addWidget(self.conversation_list, 1)
+
+        self.archive_count = QLabel("No conversations yet")
+        self.archive_count.setObjectName("mutedLabel")
+        side_layout.addWidget(self.archive_count)
+        splitter.addWidget(sidebar)
+
+        detail = QWidget()
+        detail_layout = QVBoxLayout(detail)
+        detail_layout.setContentsMargins(18, 12, 8, 8)
+        detail_layout.setSpacing(10)
+
+        self.conversation_title = QLabel("Select a conversation")
+        self.conversation_title.setObjectName("conversationTitle")
+        self.conversation_meta = QLabel(
+            "Import a Claude or ChatGPT JSON export to get started."
+        )
+        self.conversation_meta.setObjectName("mutedLabel")
+        detail_layout.addWidget(self.conversation_title)
+        detail_layout.addWidget(self.conversation_meta)
+
+        self.message_view = QTextBrowser()
+        self.message_view.setObjectName("messageView")
+        self.message_view.setOpenExternalLinks(False)
+        self.message_view.setPlaceholderText("Conversation messages will appear here.")
+        detail_layout.addWidget(self.message_view, 1)
+        splitter.addWidget(detail)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([350, 800])
+        root.addWidget(splitter, 1)
+
+        self.setCentralWidget(central)
+        self.setStatusBar(QStatusBar())
+        self.statusBar().showMessage(f"Local database: {self.database}")
+
+        menu = self.menuBar().addMenu("&File")
+        import_action = QAction("Import archive…", self)
+        import_action.triggered.connect(self.import_archive)
+        menu.addAction(import_action)
+        export_action = QAction("Export selected…", self)
+        export_action.triggered.connect(self.export_selected)
+        menu.addAction(export_action)
+        menu.addSeparator()
+        exit_action = QAction("Exit", self)
+        exit_action.triggered.connect(self.close)
+        menu.addAction(exit_action)
+
+    def _apply_style(self) -> None:
+        self.setStyleSheet(
+            """
+            QMainWindow, QWidget { background: #101820; color: #e8eef4; }
+            QMenuBar, QMenu { background: #17232d; color: #e8eef4; }
+            QMenuBar::item:selected, QMenu::item:selected { background: #263b4b; }
+            QLabel#appTitle { font-size: 25px; font-weight: 700; color: #f4f8fb; }
+            QLabel#subtitle, QLabel#mutedLabel { color: #94a8b8; }
+            QLabel#sectionLabel { color: #7fa8c5; font-size: 11px; font-weight: 700; }
+            QLabel#conversationTitle { font-size: 20px; font-weight: 650; }
+            QWidget#sidebar { background: #15212b; border: 1px solid #263746; border-radius: 12px; }
+            QLineEdit { background: #0e171e; border: 1px solid #354b5d; border-radius: 7px; padding: 9px; color: #f4f8fb; }
+            QPushButton { background: #263b4b; border: 1px solid #3a5265; border-radius: 7px; padding: 9px 13px; color: #f2f6f9; }
+            QPushButton:hover { background: #34536a; }
+            QPushButton:disabled { color: #71818d; background: #202c35; }
+            QPushButton#primaryButton { background: #176b87; border-color: #2585a4; font-weight: 650; }
+            QPushButton#primaryButton:hover { background: #2183a2; }
+            QListWidget { background: #0e171e; border: 1px solid #2a3d4c; border-radius: 8px; padding: 4px; outline: 0; }
+            QListWidget::item { padding: 10px 8px; border-bottom: 1px solid #20303c; border-radius: 5px; }
+            QListWidget::item:selected { background: #23465a; color: white; }
+            QTextBrowser { background: #0e171e; border: 1px solid #2a3d4c; border-radius: 9px; padding: 12px; color: #e8eef4; }
+            QStatusBar { color: #94a8b8; }
+            QSplitter::handle { background: #101820; width: 8px; }
+            """
+        )
+
+    def refresh_conversations(self) -> None:
+        self.store = ArchiveStore(self.database)
+        self.conversation_list.clear()
+        summaries = self.store.list_conversations()
+        for summary in summaries:
+            item = QListWidgetItem(
+                f"{summary.title}\n{summary.source.upper()}  ·  "
+                f"{summary.message_count} messages"
+            )
+            item.setData(
+                Qt.ItemDataRole.UserRole,
+                (summary.source, summary.external_id),
+            )
+            self.conversation_list.addItem(item)
+        conversation_count, message_count = self.store.counts()
+        self.archive_count.setText(
+            f"{conversation_count:,} conversations  ·  {message_count:,} messages"
+        )
+        self.results_label.setText("Recent conversations")
+        self.statusBar().showMessage(f"Archive loaded · {self.database}")
+
+    def import_archive(self) -> None:
+        if self.import_worker is not None and self.import_worker.isRunning():
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self,
+            "Import AI conversation archive",
+            str(Path.home()),
+            "JSON archives (*.json);;All files (*)",
+        )
+        if not filename:
+            return
+        self.import_button.setEnabled(False)
+        self.statusBar().showMessage("Importing and indexing archive…")
+        self.import_worker = ImportWorker(Path(filename), self.database)
+        self.import_worker.completed.connect(self._import_completed)
+        self.import_worker.failed.connect(self._import_failed)
+        self.import_worker.finished.connect(self._import_thread_finished)
+        self.import_worker.start()
+
+    def _import_completed(self, imported: int, total: int, message_summary: str) -> None:
+        self.refresh_conversations()
+        QMessageBox.information(
+            self,
+            "Import complete",
+            f"Imported or updated {imported:,} conversations.\n"
+            f"Archive now contains {total:,} conversations and {message_summary}.",
+        )
+
+    def _import_failed(self, error: str) -> None:
+        QMessageBox.critical(self, "Import failed", error)
+        self.statusBar().showMessage("Import failed.")
+
+    def _import_thread_finished(self) -> None:
+        self.import_button.setEnabled(True)
+        self.import_worker = None
+
+    def search_archive(self) -> None:
+        query = self.search_input.text().strip()
+        if not query:
+            self.refresh_conversations()
+            return
+        try:
+            results = self.store.search(query, limit=200)
+        except Exception as exc:
+            QMessageBox.warning(self, "Search error", str(exc))
+            return
+        self.conversation_list.clear()
+        for result in results:
+            item = QListWidgetItem(
+                f"{result.title}\n{result.source.upper()} · {result.role}\n"
+                f"{' '.join(result.content.split())[:150]}"
+            )
+            item.setData(
+                Qt.ItemDataRole.UserRole,
+                (result.source, result.conversation_id),
+            )
+            self.conversation_list.addItem(item)
+        self.results_label.setText(f"Search results · {len(results)} matches")
+        self.statusBar().showMessage(f"{len(results)} matching messages")
+
+    def open_selected_item(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
+        if current is None:
+            return
+        selection = current.data(Qt.ItemDataRole.UserRole)
+        if not selection:
+            return
+        source, external_id = selection
+        try:
+            found = self.store.get_conversation_by_external_id(source, external_id)
+        except Exception as exc:
+            QMessageBox.warning(self, "Could not open conversation", str(exc))
+            return
+        if found is None:
+            self.statusBar().showMessage("Conversation no longer exists in the archive.")
+            return
+        summary, messages = found
+        self.current_selection = (source, external_id)
+        self.current_conversation = Conversation(
+            conversation_id=summary.external_id,
+            title=summary.title,
+            source=summary.source,
+            created_at=summary.created_at,
+            updated_at=summary.updated_at,
+            messages=[
+                Message(
+                    role=message.role,
+                    content=message.content,
+                    created_at=message.created_at,
+                    attachments=message.attachments,
+                )
+                for message in messages
+            ],
+        )
+        self.conversation_title.setText(summary.title)
+        self.conversation_meta.setText(
+            f"{summary.source.upper()}  ·  {summary.message_count} messages"
+            + (f"  ·  {summary.created_at}" if summary.created_at else "")
+        )
+        blocks: list[str] = []
+        for message in messages:
+            role = message.role.replace("<", "&lt;").replace(">", "&gt;")
+            body = (
+                message.content.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+            )
+            body = body.replace("\n", "<br>")
+            attachments = ""
+            if message.attachments:
+                names = ", ".join(
+                    str(name).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    for name in message.attachments
+                )
+                attachments = f"<p><i>Attachments: {names}</i></p>"
+            timestamp = f"<small>{message.created_at}</small>" if message.created_at else ""
+            blocks.append(
+                f'<section style="margin:12px 0;padding:12px;border:1px solid #354b5d;'
+                f'border-radius:8px"><b>{role}</b> {timestamp}<p>{body}</p>{attachments}</section>'
+            )
+        self.message_view.setHtml(
+            "<html><body style='font-family:Segoe UI,sans-serif;line-height:1.55'>"
+            + "".join(blocks)
+            + "</body></html>"
+        )
+
+    def export_selected(self) -> None:
+        conversation = self.current_conversation
+        if conversation is None:
+            QMessageBox.information(self, "Nothing selected", "Select a conversation first.")
+            return
+        choice = QMessageBox(self)
+        choice.setWindowTitle("Export conversation")
+        choice.setText("Choose an export format.")
+        markdown_button = choice.addButton("Markdown", QMessageBox.ButtonRole.AcceptRole)
+        html_button = choice.addButton("HTML", QMessageBox.ButtonRole.AcceptRole)
+        json_button = choice.addButton("JSON", QMessageBox.ButtonRole.AcceptRole)
+        choice.addButton(QMessageBox.StandardButton.Cancel)
+        choice.exec()
+        clicked = choice.clickedButton()
+        if clicked is markdown_button:
+            folder = QFileDialog.getExistingDirectory(self, "Choose Markdown export folder")
+            if folder:
+                export_markdown([conversation], Path(folder))
+                self.statusBar().showMessage(f"Markdown exported to {folder}")
+        elif clicked is html_button:
+            folder = QFileDialog.getExistingDirectory(self, "Choose HTML export folder")
+            if folder:
+                export_html([conversation], Path(folder))
+                self.statusBar().showMessage(f"HTML exported to {folder}")
+        elif clicked is json_button:
+            filename, _ = QFileDialog.getSaveFileName(
+                self, "Save JSON archive", f"{conversation.title}.json", "JSON (*.json)"
+            )
+            if filename:
+                export_json([conversation], Path(filename))
+                self.statusBar().showMessage(f"JSON exported to {filename}")
+
+
+def main() -> int:
+    """Launch the ContextVault desktop application."""
+    app = QApplication.instance() or QApplication(sys.argv)
+    app.setApplicationName("ContextVault")
+    app.setFont(QFont("Segoe UI", 10))
+    window = ContextVaultWindow()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
