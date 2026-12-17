@@ -127,7 +127,7 @@ def test_version_two_database_is_migrated_to_attachment_schema(tmp_path: Path) -
 
 def test_version_three_database_is_migrated_to_attachment_schema(tmp_path: Path) -> None:
     database = tmp_path / "version-three.sqlite3"
-    store = ArchiveStore(database)
+    ArchiveStore(database)
     with sqlite3.connect(database) as connection:
         connection.execute("DROP TABLE attachment_blobs")
         connection.execute("DROP TABLE message_attachments")
