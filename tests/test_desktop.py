@@ -30,6 +30,8 @@ def test_desktop_window_loads_local_archive(tmp_path: Path) -> None:
 
     window = ContextVaultWindow(database)
     assert window.conversation_list.count() == 1
+    assert window.ask_action.text() == "Ask your archive…"
+    assert window.ask_action.isEnabled()
     assert "1 shown" in window.archive_count.text()
     assert window.category_filter.findData("Development") >= 0
     assert window.tag_filter.findData("Python") >= 0
