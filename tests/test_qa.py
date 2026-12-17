@@ -65,7 +65,7 @@ def test_ask_archive_returns_clear_message_when_nothing_is_retrieved(monkeypatch
     install_semantic_search(monkeypatch, [])
     monkeypatch.setattr(
         qa,
-        "urlopen",
+        "_open_local_request",
         lambda *args, **kwargs: pytest.fail("Ollama must not be called without evidence"),
     )
 
@@ -91,7 +91,7 @@ def test_ask_archive_sends_local_request_and_warns_about_invalid_citations(monke
         captured["payload"] = json.loads(request.data.decode("utf-8"))
         return io.BytesIO(json.dumps({"response": "It uses Python [2]."}).encode("utf-8"))
 
-    monkeypatch.setattr(qa, "urlopen", fake_urlopen)
+    monkeypatch.setattr(qa, "_open_local_request", fake_urlopen)
 
     answer = qa.ask_archive(
         "archive.db",
@@ -123,7 +123,7 @@ def test_ask_archive_translates_ollama_http_errors(monkeypatch) -> None:
     def fail_http(*args, **kwargs):
         raise HTTPError("http://127.0.0.1:11434/api/generate", 500, "failure", {}, None)
 
-    monkeypatch.setattr(qa, "urlopen", fail_http)
+    monkeypatch.setattr(qa, "_open_local_request", fail_http)
 
     with pytest.raises(RuntimeError, match="Ollama returned HTTP 500"):
         qa.ask_archive("archive.db", "Question?")
@@ -142,7 +142,7 @@ def test_ask_archive_rejects_invalid_or_empty_ollama_responses(monkeypatch, resp
         content="Evidence.",
     )
     install_semantic_search(monkeypatch, [match])
-    monkeypatch.setattr(qa, "urlopen", lambda *args, **kwargs: io.BytesIO(response))
+    monkeypatch.setattr(qa, "_open_local_request", lambda *args, **kwargs: io.BytesIO(response))
 
     with pytest.raises(RuntimeError):
         qa.ask_archive("archive.db", "Question?")
@@ -159,7 +159,6 @@ def test_ask_archive_rejects_invalid_or_empty_ollama_responses(monkeypatch, resp
 def test_ask_archive_validates_input_before_retrieval(question, limit, message) -> None:
     with pytest.raises(ValueError, match=message):
         qa.ask_archive("archive.db", question, limit=limit)
-
 
 
 @pytest.mark.parametrize(
@@ -200,3 +199,19 @@ def test_local_ollama_url_validator_accepts_loopback_hosts(ollama_url) -> None:
 def test_local_ollama_url_validator_rejects_malformed_port() -> None:
     with pytest.raises(ValueError, match="Invalid Ollama URL"):
         qa._validate_local_ollama_url("http://127.0.0.1:not-a-port")
+
+
+def test_local_ollama_redirect_handler_blocks_redirects() -> None:
+    from urllib.request import Request
+
+    handler = qa._NoRedirectHandler()
+    request = Request("http://127.0.0.1:11434/api/generate")
+
+    assert handler.redirect_request(
+        request,
+        None,
+        302,
+        "Found",
+        {},
+        "https://example.com/collect",
+    ) is None
