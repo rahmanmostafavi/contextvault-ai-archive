@@ -38,7 +38,7 @@ def test_cli_import_then_search(tmp_path: Path) -> None:
         app, ["import", str(source), "--database", str(database)]
     )
     assert imported.exit_code == 0, imported.output
-    assert "Imported 1 conversations" in imported.output
+    assert "1 new, 0 updated, 0 unchanged" in imported.output
 
     searched = runner.invoke(
         app, ["search", "distinctive", "--database", str(database)]
