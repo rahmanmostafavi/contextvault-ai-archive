@@ -600,7 +600,7 @@ class ContextVaultWindow(QMainWindow):
         self.conversation_list.clear()
         for result in results:
             item = QListWidgetItem(
-                f"{result.title}\\n{result.source.upper()} · {result.role} · semantic\\n"
+                f"{result.title}\n{result.source.upper()} · {result.role} · semantic\\n"
                 f"{' '.join(result.content.split())[:150]}"
             )
             item.setData(Qt.ItemDataRole.UserRole, (result.source, result.conversation_id))
