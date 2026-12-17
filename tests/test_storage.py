@@ -167,6 +167,27 @@ def test_attachment_reference_status_and_explicit_linking(tmp_path: Path) -> Non
     assert missing.status == "referenced_missing"
 
 
+def test_get_attachment_content_returns_verified_binary(tmp_path: Path) -> None:
+    store = ArchiveStore(tmp_path / "archive.sqlite3")
+    store.import_conversations([sample_conversation()])
+    file_path = tmp_path / "sample.bin"
+    expected = b"synthetic binary attachment payload"
+    file_path.write_bytes(expected)
+    store.add_attachment(file_path, "chatgpt", "conv-1", 0)
+
+    attachment = store.list_attachments("chatgpt", "conv-1")[0]
+
+    assert store.get_attachment_content(attachment.sha256) == expected
+
+
+def test_get_attachment_content_rejects_invalid_or_missing_digest(tmp_path: Path) -> None:
+    store = ArchiveStore(tmp_path / "archive.sqlite3")
+    with pytest.raises(ValueError, match="64-character hexadecimal"):
+        store.get_attachment_content("not-a-digest")
+    with pytest.raises(KeyError, match="not found"):
+        store.get_attachment_content("0" * 64)
+
+
 def test_unmatched_binary_attachment_is_reported(tmp_path: Path) -> None:
     store = ArchiveStore(tmp_path / "archive.sqlite3")
     store.import_conversations([sample_conversation()])
