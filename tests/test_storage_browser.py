@@ -48,3 +48,29 @@ def test_archive_browser_lists_and_retrieves_conversations(tmp_path: Path) -> No
 def test_archive_browser_returns_none_for_unknown_conversation(tmp_path: Path) -> None:
     store = ArchiveStore(tmp_path / "archive.sqlite3")
     assert store.get_conversation_by_external_id("chatgpt", "missing") is None
+
+
+def test_archive_browser_supports_offset_pagination(tmp_path: Path) -> None:
+    store = ArchiveStore(tmp_path / "paged.sqlite3")
+    store.import_conversations(
+        [
+            Conversation(
+                conversation_id=f"page-{index}",
+                title=f"Conversation {index}",
+                source="chatgpt",
+                messages=[Message(role="user", content=f"Message {index}")],
+            )
+            for index in range(7)
+        ]
+    )
+
+    first_page = store.list_conversations(limit=3, offset=0)
+    second_page = store.list_conversations(limit=3, offset=3)
+    last_page = store.list_conversations(limit=3, offset=6)
+
+    assert len(first_page) == 3
+    assert len(second_page) == 3
+    assert len(last_page) == 1
+    assert {
+        item.external_id for item in first_page + second_page + last_page
+    } == {f"page-{index}" for index in range(7)}
