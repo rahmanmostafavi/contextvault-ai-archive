@@ -4,7 +4,7 @@
 
 ContextVault is a privacy-first toolkit for importing, normalizing, storing, searching, and exporting AI conversation archives. It is designed to preserve personal knowledge independently of any AI platform.
 
-> Early development — Claude and ChatGPT import, local SQLite persistence, FTS5 search, and Markdown/HTML/JSON export are implemented. Desktop UI, broader import diagnostics, and additional platform adapters remain in progress.
+> Early development — Claude and ChatGPT import, local SQLite persistence, FTS5 search, Markdown/HTML/JSON export, and the PySide6 desktop archive browser are implemented. Windows packaging, broader import diagnostics, and additional platform adapters remain in progress.
 
 ## Current capabilities
 
