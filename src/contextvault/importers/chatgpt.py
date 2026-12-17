@@ -54,6 +54,53 @@ def _ordered_nodes(mapping: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     return [node for _, node in ordered]
 
 
+_ATTACHMENT_CONTAINER_KEYS = {
+    "attachments", "files", "file", "file_reference",
+    "image_asset_pointer", "audio_asset_pointer", "video_asset_pointer",
+}
+_ATTACHMENT_NAME_KEYS = {"file_name", "filename", "original_name"}
+_ATTACHMENT_POINTER_KEYS = {"asset_pointer", "file_id", "attachment_id"}
+
+
+def _attachment_references(value: Any) -> list[str]:
+    """Collect explicit file references without treating ordinary message text as files."""
+    references: list[str] = []
+
+    def add(candidate: Any) -> None:
+        if isinstance(candidate, str):
+            cleaned = candidate.strip()
+            if cleaned and cleaned not in references:
+                references.append(cleaned)
+
+    def visit(node: Any, in_attachment: bool = False) -> None:
+        if isinstance(node, list):
+            for item in node:
+                visit(item, in_attachment)
+            return
+        if not isinstance(node, dict):
+            if in_attachment:
+                add(node)
+            return
+        node_type = str(node.get("content_type") or node.get("type") or "").casefold()
+        node_is_attachment = in_attachment or any(
+            marker in node_type
+            for marker in ("image_asset", "audio_asset", "video_asset", "file")
+        )
+        for key, child in node.items():
+            normalized = str(key).casefold()
+            if normalized in _ATTACHMENT_NAME_KEYS or (
+                normalized in _ATTACHMENT_POINTER_KEYS and node_is_attachment
+            ):
+                add(child)
+            elif normalized in _ATTACHMENT_CONTAINER_KEYS:
+                visit(child, True)
+            elif isinstance(child, (dict, list)):
+                visit(child, node_is_attachment)
+
+    visit(value)
+    return references
+
+
 def import_chatgpt(path: Path) -> list[Conversation]:
     """Load ChatGPT's conversations.json export, including its message-node mapping."""
     with path.open("r", encoding="utf-8-sig") as file:
@@ -75,13 +122,15 @@ def import_chatgpt(path: Path) -> list[Conversation]:
             role = author.get("role", "unknown") if isinstance(author, dict) else str(author)
             content_obj = raw.get("content", {})
             content = _content_text(content_obj)
-            if not content.strip():
+            attachment_refs = _attachment_references(raw)
+            if not content.strip() and not attachment_refs:
                 continue
             messages.append(
                 Message(
                     role=str(role),
                     content=content,
                     created_at=_timestamp(raw.get("create_time")),
+                    attachments=attachment_refs,
                     metadata={
                         "node_id": node_id,
                         "recipient": raw.get("recipient"),
