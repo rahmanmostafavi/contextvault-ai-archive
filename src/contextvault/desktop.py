@@ -75,6 +75,9 @@ class ContextVaultWindow(QMainWindow):
         self.current_database_id: int | None = None
         self.current_conversation: Conversation | None = None
         self.import_worker: ImportWorker | None = None
+        self.conversation_page_size = 100
+        self.conversation_offset = 0
+        self.has_more_conversations = False
 
         self.setWindowTitle("ContextVault — AI Conversation Archive")
         self.resize(1180, 760)
@@ -153,6 +156,11 @@ class ContextVaultWindow(QMainWindow):
         self.conversation_list.setObjectName("conversationList")
         self.conversation_list.currentItemChanged.connect(self.open_selected_item)
         side_layout.addWidget(self.conversation_list, 1)
+
+        self.load_more_button = QPushButton("Load more conversations")
+        self.load_more_button.clicked.connect(self.load_more_conversations)
+        self.load_more_button.setVisible(False)
+        side_layout.addWidget(self.load_more_button)
 
         self.archive_count = QLabel("No conversations yet")
         self.archive_count.setObjectName("mutedLabel")
@@ -259,6 +267,23 @@ class ContextVaultWindow(QMainWindow):
         self.search_input.clear()
         self.refresh_conversations()
 
+    def _append_conversation_summaries(self, summaries: list) -> None:
+        for summary in summaries:
+            item = QListWidgetItem(
+                f"{summary.title}\\n{summary.source.upper()}  ·  "
+                f"{summary.message_count} messages"
+            )
+            item.setData(
+                Qt.ItemDataRole.UserRole, (summary.source, summary.external_id)
+            )
+            self.conversation_list.addItem(item)
+
+    def _update_archive_count(self, total_conversations: int, total_messages: int) -> None:
+        self.archive_count.setText(
+            f"{self.conversation_list.count():,} shown  ·  {total_conversations:,} total  ·  "
+            f"{total_messages:,} messages"
+        )
+
     def refresh_conversations(self) -> None:
         self.store = ArchiveStore(self.database)
         self._populate_filter(self.source_filter, "All sources", self.store.list_sources())
@@ -267,30 +292,53 @@ class ContextVaultWindow(QMainWindow):
             self.tag_filter, "All tags", [name for name, _count in self.store.list_tags()]
         )
         self.conversation_list.clear()
+        self.conversation_offset = 0
         summaries = self.store.list_conversations(
+            limit=self.conversation_page_size + 1,
+            offset=0,
             source=self.source_filter.currentData(),
             category=self.category_filter.currentData(),
             tag=self.tag_filter.currentData(),
         )
-        for summary in summaries:
-            item = QListWidgetItem(
-                f"{summary.title}\n{summary.source.upper()}  ·  "
-                f"{summary.message_count} messages"
-            )
-            item.setData(Qt.ItemDataRole.UserRole, (summary.source, summary.external_id))
-            self.conversation_list.addItem(item)
+        self.has_more_conversations = len(summaries) > self.conversation_page_size
+        visible = summaries[: self.conversation_page_size]
+        self._append_conversation_summaries(visible)
+        self.conversation_offset = len(visible)
+        self.load_more_button.setVisible(self.has_more_conversations)
         conversation_count, message_count = self.store.counts()
-        self.archive_count.setText(
-            f"{len(summaries):,} shown  ·  {conversation_count:,} total  ·  "
-            f"{message_count:,} messages"
+        self._update_archive_count(conversation_count, message_count)
+        filtered = any(
+            (
+                self.source_filter.currentData(),
+                self.category_filter.currentData(),
+                self.tag_filter.currentData(),
+            )
         )
-        filtered = any((
-            self.source_filter.currentData(),
-            self.category_filter.currentData(),
-            self.tag_filter.currentData(),
-        ))
-        self.results_label.setText("Filtered conversations" if filtered else "Recent conversations")
+        self.results_label.setText(
+            "Filtered conversations" if filtered else "Recent conversations"
+        )
         self.statusBar().showMessage(f"Archive loaded · {self.database}")
+
+    def load_more_conversations(self) -> None:
+        if self.search_input.text().strip():
+            return
+        summaries = self.store.list_conversations(
+            limit=self.conversation_page_size + 1,
+            offset=self.conversation_offset,
+            source=self.source_filter.currentData(),
+            category=self.category_filter.currentData(),
+            tag=self.tag_filter.currentData(),
+        )
+        self.has_more_conversations = len(summaries) > self.conversation_page_size
+        visible = summaries[: self.conversation_page_size]
+        self._append_conversation_summaries(visible)
+        self.conversation_offset += len(visible)
+        self.load_more_button.setVisible(self.has_more_conversations)
+        conversation_count, message_count = self.store.counts()
+        self._update_archive_count(conversation_count, message_count)
+        self.statusBar().showMessage(
+            f"Loaded {self.conversation_list.count():,} conversations"
+        )
 
     def _update_conversation_metadata(self) -> None:
         if self.current_database_id is None:
@@ -468,6 +516,7 @@ class ContextVaultWindow(QMainWindow):
         except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
             QMessageBox.warning(self, "Search error", str(exc))
             return
+        self.load_more_button.setVisible(False)
         self.conversation_list.clear()
         for result in results:
             item = QListWidgetItem(
