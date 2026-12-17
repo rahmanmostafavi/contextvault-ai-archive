@@ -675,11 +675,13 @@ class ArchiveStore:
 
     def list_conversations(
         self, limit: int = 500, source: str | None = None,
-        category: str | None = None, tag: str | None = None,
+        category: str | None = None, tag: str | None = None, offset: int = 0,
     ) -> list[ConversationSummary]:
-        """List recent conversations with optional source, category, and tag filters."""
+        """List a page of recent conversations with optional filters."""
         if not 1 <= limit <= 5000:
             raise ValueError("Conversation limit must be between 1 and 5000.")
+        if offset < 0:
+            raise ValueError("Conversation offset must be zero or greater.")
         filters: list[str] = []
         params: list[Any] = []
         if source:
@@ -692,7 +694,7 @@ class ArchiveStore:
             filters.append("EXISTS (SELECT 1 FROM conversation_tags ct JOIN tags t ON t.id = ct.tag_id WHERE ct.conversation_id = c.id AND t.name = ? COLLATE NOCASE)")
             params.append(tag)
         where = "WHERE " + " AND ".join(filters) if filters else ""
-        params.append(limit)
+        params.extend((limit, offset))
         with self._connection() as connection:
             rows = connection.execute(
                 f"""
@@ -703,7 +705,7 @@ class ArchiveStore:
                 {where}
                 GROUP BY c.id
                 ORDER BY COALESCE(c.updated_at, c.created_at, c.imported_at) DESC, c.id DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
                 params,
             ).fetchall()
