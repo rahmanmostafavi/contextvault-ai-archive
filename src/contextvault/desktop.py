@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -54,7 +55,7 @@ class ImportWorker(QThread):
             imported = store.import_conversations(conversations)
             conversation_count, message_count = store.counts()
             self.completed.emit(imported, conversation_count, f"{message_count} messages")
-        except Exception as exc:  # UI boundary: surface parser and storage failures.
+        except (OSError, ValueError, TypeError, sqlite3.Error, RuntimeError) as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
@@ -271,7 +272,7 @@ class ContextVaultWindow(QMainWindow):
             return
         try:
             results = self.store.search(query, limit=200)
-        except Exception as exc:
+        except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
             QMessageBox.warning(self, "Search error", str(exc))
             return
         self.conversation_list.clear()
