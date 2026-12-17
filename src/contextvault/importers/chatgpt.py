@@ -94,8 +94,8 @@ def _attachment_references(value: Any) -> list[str]:
                 add(child)
             elif normalized in _ATTACHMENT_CONTAINER_KEYS:
                 visit(child, True)
-            elif node_is_attachment and isinstance(child, (dict, list)):
-                visit(child, True)
+            elif isinstance(child, (dict, list)):
+                visit(child, node_is_attachment)
 
     visit(value)
     return references
