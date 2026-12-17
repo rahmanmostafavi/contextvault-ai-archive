@@ -7,6 +7,8 @@ from rich.console import Console
 from rich.table import Table
 
 from contextvault import __version__
+from contextvault.exporters.html import export_html
+from contextvault.exporters.json_archive import export_json
 from contextvault.exporters.markdown import export_markdown
 from contextvault.importers import import_archive
 from contextvault.storage import ArchiveStore
@@ -94,8 +96,14 @@ def search(
 def convert(
     input_file: Path = typer.Argument(..., exists=True, readable=True),
     output: Path = typer.Option(Path("contextvault-export"), "--output", "-o"),
+    output_format: str = typer.Option(
+        "markdown",
+        "--format",
+        help="Output format: markdown, html, or json.",
+        case_sensitive=False,
+    ),
 ) -> None:
-    """Convert detected conversations from JSON to Markdown files."""
+    """Convert detected conversations to Markdown, standalone HTML, or normalized JSON."""
     try:
         conversations = import_archive(input_file)
     except (json.JSONDecodeError, UnicodeDecodeError, OSError, TypeError) as exc:
@@ -104,8 +112,24 @@ def convert(
     if not conversations:
         console.print("[yellow]No conversations were detected by the platform importer.[/yellow]")
         raise typer.Exit(code=1)
-    written = export_markdown(conversations, output)
-    console.print(f"[green]Exported {len(written)} conversations to {output.resolve()}[/green]")
+    normalized_format = output_format.lower()
+    if normalized_format == "markdown":
+        written = export_markdown(conversations, output)
+        destination = output
+    elif normalized_format == "html":
+        written = export_html(conversations, output)
+        destination = output
+    elif normalized_format == "json":
+        target = output if output.suffix.lower() == ".json" else output.with_suffix(".json")
+        written = [export_json(conversations, target)]
+        destination = target
+    else:
+        console.print("[red]Unsupported format. Choose markdown, html, or json.[/red]")
+        raise typer.Exit(code=2)
+    console.print(
+        f"[green]Exported {len(conversations)} conversations to "
+        f"{destination.resolve()}[/green]"
+    )
 
 
 if __name__ == "__main__":
