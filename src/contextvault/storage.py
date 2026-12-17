@@ -723,9 +723,12 @@ class ArchiveStore:
                     JOIN conversations c ON c.id = ma.conversation_id
                     JOIN attachment_blobs b ON b.sha256 = ma.sha256
                     LEFT JOIN attachment_reference_blobs arb ON arb.sha256 = b.sha256
+                    LEFT JOIN attachment_references ar ON ar.id = arb.reference_id
+                        AND ar.conversation_id = ma.conversation_id
+                        AND ar.message_ordinal = ma.message_ordinal
                     {where}
                     GROUP BY ma.id
-                    HAVING COUNT(arb.reference_id) = 0
+                    HAVING COUNT(ar.id) = 0
                     ORDER BY c.id, ma.message_ordinal, ma.original_name COLLATE NOCASE""",
                 params,
             ).fetchall()
