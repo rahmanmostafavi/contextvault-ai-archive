@@ -15,6 +15,9 @@ dev = ["pytest>=8.3", "ruff>=0.9"]
 [project.scripts]
 contextvault = "contextvault.cli:app"
 
+[project.gui-scripts]
+contextvault-desktop = "contextvault.desktop:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
