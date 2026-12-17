@@ -86,4 +86,40 @@ def test_version_one_database_is_migrated_without_losing_conversations(tmp_path:
     assert summaries[0].external_id == "legacy-1"
     assert summaries[0].category is None
     with sqlite3.connect(database) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(conversations)")}
+        assert "content_hash" in columns
+
+
+def test_version_two_database_is_migrated_to_hash_schema(tmp_path: Path) -> None:
+    database = tmp_path / "version-two.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE conversations (
+                id INTEGER PRIMARY KEY, source TEXT NOT NULL, external_id TEXT NOT NULL,
+                title TEXT NOT NULL, category TEXT, created_at TEXT, updated_at TEXT,
+                metadata_json TEXT NOT NULL DEFAULT '{}',
+                imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(source, external_id)
+            );
+            CREATE TABLE messages (
+                id INTEGER PRIMARY KEY, conversation_id INTEGER NOT NULL,
+                ordinal INTEGER NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL,
+                created_at TEXT, attachments_json TEXT NOT NULL DEFAULT '[]',
+                metadata_json TEXT NOT NULL DEFAULT '{}'
+            );
+            CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE);
+            CREATE TABLE conversation_tags (
+                conversation_id INTEGER NOT NULL, tag_id INTEGER NOT NULL,
+                PRIMARY KEY(conversation_id, tag_id)
+            );
+            INSERT INTO conversations(source, external_id, title)
+            VALUES ('chatgpt', 'existing', 'Existing record');
+            PRAGMA user_version = 2;
+            """
+        )
+    store = ArchiveStore(database)
+    assert store.list_conversations()[0].title == "Existing record"
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
