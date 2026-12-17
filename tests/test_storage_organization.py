@@ -1,5 +1,5 @@
-from pathlib import Path
 import sqlite3
+from pathlib import Path
 
 from contextvault.models import Conversation, Message
 from contextvault.storage import ArchiveStore
