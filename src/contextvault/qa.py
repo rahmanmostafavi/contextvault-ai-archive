@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from contextvault.semantic import semantic_search
+
+
+def invalid_citations(answer: str, retrieved_count: int) -> list[int]:
+    """Return citation numbers that do not map to retrieved excerpts."""
+    cited = {int(number) for number in re.findall(r"(?<!\\w)\\[(\\d+)\\]", answer)}
+    return sorted(number for number in cited if number < 1 or number > retrieved_count)
 
 
 def ask_archive(
@@ -59,4 +66,9 @@ def ask_archive(
     answer = data.get("response")
     if not isinstance(answer, str) or not answer.strip():
         raise RuntimeError("Ollama response did not contain an answer.")
-    return answer.strip()
+    answer = answer.strip()
+    invalid = invalid_citations(answer, len(matches))
+    if invalid:
+        markers = ", ".join(f"[{number}]" for number in invalid)
+        answer += f"\n\nWarning: the model produced invalid citation marker(s): {markers}."
+    return answer
