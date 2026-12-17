@@ -812,6 +812,14 @@ class ArchiveStore:
             rows = connection.execute("SELECT t.name, COUNT(ct.conversation_id) AS usage_count FROM tags t LEFT JOIN conversation_tags ct ON ct.tag_id = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE").fetchall()
         return [(row["name"], row["usage_count"]) for row in rows]
 
+    def clear_archive(self) -> None:
+        """Permanently remove all imported conversations and their archive metadata/files."""
+        with self._connection() as connection:
+            connection.execute("DELETE FROM message_search")
+            connection.execute("DELETE FROM conversations")
+            connection.execute("DELETE FROM tags")
+            connection.execute("DELETE FROM attachment_blobs")
+
     def counts(self) -> tuple[int, int]:
         """Return (conversation_count, message_count)."""
         with self._connection() as connection:
