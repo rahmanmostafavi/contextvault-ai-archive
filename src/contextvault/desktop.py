@@ -65,6 +65,26 @@ class ImportWorker(QThread):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class ArchiveAskWorker(QThread):
+    """Run semantic retrieval and local-model Q&A without blocking the desktop UI."""
+
+    completed = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, database: Path, question: str) -> None:
+        super().__init__()
+        self.database = database
+        self.question = question
+
+    def run(self) -> None:
+        try:
+            from contextvault.qa import ask_archive
+
+            self.completed.emit(ask_archive(self.database, self.question))
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class ContextVaultWindow(QMainWindow):
     """Main archive browser window."""
 
@@ -245,6 +265,55 @@ class ContextVaultWindow(QMainWindow):
         exit_action = QAction("Exit", self)
         exit_action.triggered.connect(self.close)
         menu.addAction(exit_action)
+
+        tools_menu = self.menuBar().addMenu("&Tools")
+        self.ask_action = QAction("Ask your archive…", self)
+        self.ask_action.setToolTip("Ask questions using local semantic retrieval and Ollama")
+        self.ask_action.triggered.connect(self.ask_archive)
+        tools_menu.addAction(self.ask_action)
+
+    def ask_archive(self) -> None:
+        if self.ask_worker is not None and self.ask_worker.isRunning():
+            return
+        question, accepted = QInputDialog.getText(
+            self, "Ask your archive", "Question (answered using local archive content):"
+        )
+        if not accepted or not question.strip():
+            return
+        self.ask_action.setEnabled(False)
+        self.statusBar().showMessage("Searching archive and querying local Ollama…")
+        self.ask_worker = ArchiveAskWorker(self.database, question.strip())
+        self.ask_worker.completed.connect(self.show_archive_answer)
+        self.ask_worker.failed.connect(self.show_archive_ask_error)
+        self.ask_worker.finished.connect(self._archive_ask_finished)
+        self.ask_worker.start()
+
+    def show_archive_answer(self, answer: str) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("ContextVault — Archive answer")
+        dialog.resize(760, 560)
+        layout = QVBoxLayout(dialog)
+        answer_view = QTextBrowser(dialog)
+        answer_view.setMarkdown(answer)
+        layout.addWidget(answer_view, 1)
+        close_button = QPushButton("Close", dialog)
+        close_button.clicked.connect(dialog.accept)
+        layout.addWidget(close_button)
+        dialog.exec()
+        self.statusBar().showMessage("Archive Q&A completed", 5000)
+
+    def show_archive_ask_error(self, error: str) -> None:
+        QMessageBox.warning(
+            self,
+            "Archive Q&A failed",
+            f"Could not answer from the archive.\n\n{error}\n\n"
+            "Check that the semantic extra is installed and local Ollama is running.",
+        )
+        self.statusBar().showMessage("Archive Q&A failed", 5000)
+
+    def _archive_ask_finished(self) -> None:
+        self.ask_action.setEnabled(True)
+        self.ask_worker = None
 
     def _apply_style(self) -> None:
         self.setStyleSheet(
