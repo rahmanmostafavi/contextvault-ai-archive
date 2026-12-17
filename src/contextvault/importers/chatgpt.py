@@ -88,9 +88,9 @@ def _attachment_references(value: Any) -> list[str]:
         )
         for key, child in node.items():
             normalized = str(key).casefold()
-            if normalized in _ATTACHMENT_NAME_KEYS:
-                add(child)
-            elif normalized in _ATTACHMENT_POINTER_KEYS and node_is_attachment:
+            if normalized in _ATTACHMENT_NAME_KEYS or (
+                normalized in _ATTACHMENT_POINTER_KEYS and node_is_attachment
+            ):
                 add(child)
             elif normalized in _ATTACHMENT_CONTAINER_KEYS:
                 visit(child, True)
