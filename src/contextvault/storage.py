@@ -421,7 +421,13 @@ class ArchiveStore:
                     f"Unsupported backup schema version {version}; "
                     f"expected {_SCHEMA_VERSION}."
                 )
-            required = {\n                "conversations", "messages", "message_search",\n                "attachment_blobs", "message_attachments",\n            }
+            required = {
+                "conversations",
+                "messages",
+                "message_search",
+                "attachment_blobs",
+                "message_attachments",
+            }
             tables = {
                 row[0] for row in connection.execute(
                     "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')"
