@@ -11,7 +11,9 @@ from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QAction, QFont
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QFileDialog,
+    QInputDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -67,6 +69,7 @@ class ContextVaultWindow(QMainWindow):
         self.database = database
         self.store = ArchiveStore(database)
         self.current_selection: tuple[str, str] | None = None
+        self.current_database_id: int | None = None
         self.current_conversation: Conversation | None = None
         self.import_worker: ImportWorker | None = None
 
@@ -127,6 +130,18 @@ class ContextVaultWindow(QMainWindow):
         search_row.addWidget(self.search_button)
         side_layout.addLayout(search_row)
 
+        filter_row = QHBoxLayout()
+        self.source_filter = QComboBox()
+        self.category_filter = QComboBox()
+        self.tag_filter = QComboBox()
+        self.filter_button = QPushButton("Filter")
+        self.filter_button.clicked.connect(self.apply_filters)
+        filter_row.addWidget(self.source_filter, 1)
+        filter_row.addWidget(self.category_filter, 1)
+        filter_row.addWidget(self.tag_filter, 1)
+        filter_row.addWidget(self.filter_button)
+        side_layout.addLayout(filter_row)
+
         self.results_label = QLabel("Recent conversations")
         self.results_label.setObjectName("mutedLabel")
         side_layout.addWidget(self.results_label)
@@ -154,6 +169,16 @@ class ContextVaultWindow(QMainWindow):
         self.conversation_meta.setObjectName("mutedLabel")
         detail_layout.addWidget(self.conversation_title)
         detail_layout.addWidget(self.conversation_meta)
+
+        metadata_actions = QHBoxLayout()
+        self.category_button = QPushButton("Set category")
+        self.category_button.clicked.connect(self.edit_category)
+        self.tags_button = QPushButton("Set tags")
+        self.tags_button.clicked.connect(self.edit_tags)
+        metadata_actions.addWidget(self.category_button)
+        metadata_actions.addWidget(self.tags_button)
+        metadata_actions.addStretch(1)
+        detail_layout.addLayout(metadata_actions)
 
         self.message_view = QTextBrowser()
         self.message_view.setObjectName("messageView")
