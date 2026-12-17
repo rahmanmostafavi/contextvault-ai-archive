@@ -8,7 +8,7 @@ import os
 import sqlite3
 import tempfile
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -320,8 +320,8 @@ class ArchiveStore:
         os.close(descriptor)
         temporary = Path(temporary_name)
         try:
-            with sqlite3.connect(source_path, timeout=30) as source:
-                with sqlite3.connect(temporary, timeout=30) as target:
+            with closing(sqlite3.connect(source_path, timeout=30)) as source:
+                with closing(sqlite3.connect(temporary, timeout=30)) as target:
                     source.backup(target)
                     integrity = target.execute("PRAGMA integrity_check").fetchone()[0]
                     if integrity != "ok":
@@ -348,7 +348,9 @@ class ArchiveStore:
         if backup == Path(destination).expanduser().resolve():
             raise ValueError("Backup and destination paths must be different.")
 
-        with sqlite3.connect(f"file:{backup.as_posix()}?mode=ro", uri=True) as connection:
+        with closing(sqlite3.connect(
+            f"file:{backup.as_posix()}?mode=ro", uri=True
+        )) as connection:
             integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if integrity != "ok":
