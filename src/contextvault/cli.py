@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from pathlib import Path
 
 import typer
@@ -8,9 +9,11 @@ from rich.table import Table
 from contextvault import __version__
 from contextvault.exporters.markdown import export_markdown
 from contextvault.importers import import_archive
+from contextvault.storage import ArchiveStore
 
 app = typer.Typer(help="Local-first AI conversation archive toolkit.")
 console = Console()
+DEFAULT_DATABASE = Path.home() / ".contextvault" / "archive.sqlite3"
 
 
 @app.callback()
@@ -25,7 +28,7 @@ def inspect(input_file: Path = typer.Argument(..., exists=True, readable=True)) 
     """Preview a JSON export and summarize conversations detected by the platform importer."""
     try:
         conversations = import_archive(input_file)
-    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError, TypeError) as exc:
         console.print(f"[red]Could not read input:[/red] {exc}")
         raise typer.Exit(code=2) from exc
     table = Table(title=f"Import preview: {input_file.name}")
@@ -37,6 +40,56 @@ def inspect(input_file: Path = typer.Argument(..., exists=True, readable=True)) 
     console.print(table)
 
 
+@app.command("import")
+def import_archive_command(
+    input_file: Path = typer.Argument(..., exists=True, readable=True),
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+) -> None:
+    """Import a Claude or ChatGPT JSON export into the local SQLite archive."""
+    try:
+        conversations = import_archive(input_file)
+        store = ArchiveStore(database)
+        imported = store.import_conversations(conversations)
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError, TypeError, sqlite3.Error) as exc:
+        console.print(f"[red]Import failed:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    conversation_count, message_count = store.counts()
+    console.print(
+        f"[green]Imported {imported} conversations.[/green] "
+        f"Archive now contains {conversation_count} conversations and "
+        f"{message_count} messages. Database: {database.resolve()}"
+    )
+
+
+@app.command()
+def search(
+    query: str = typer.Argument(...),
+    database: Path = typer.Option(DEFAULT_DATABASE, "--database", "-d"),
+    limit: int = typer.Option(20, "--limit", "-n", min=1, max=500),
+) -> None:
+    """Search imported conversation messages with SQLite full-text search."""
+    if not database.exists():
+        console.print("[yellow]Archive database not found. Run 'contextvault import' first.[/yellow]")
+        raise typer.Exit(code=1)
+    try:
+        results = ArchiveStore(database).search(query, limit=limit)
+    except sqlite3.OperationalError as exc:
+        console.print(f"[red]Invalid search query:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    if not results:
+        console.print("[yellow]No matching messages found.[/yellow]")
+        return
+    table = Table(title=f"Search results ({len(results)})")
+    table.add_column("Platform")
+    table.add_column("Conversation")
+    table.add_column("Role")
+    table.add_column("Message", max_width=80)
+    for result in results:
+        excerpt = " ".join(result.content.split())
+        table.add_row(result.source, result.title, result.role, excerpt[:240])
+    console.print(table)
+
+
 @app.command()
 def convert(
     input_file: Path = typer.Argument(..., exists=True, readable=True),
@@ -45,11 +98,11 @@ def convert(
     """Convert detected conversations from JSON to Markdown files."""
     try:
         conversations = import_archive(input_file)
-    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError, TypeError) as exc:
         console.print(f"[red]Could not read input:[/red] {exc}")
         raise typer.Exit(code=2) from exc
     if not conversations:
-        console.print("[yellow]No conversations were detected by the generic importer.[/yellow]")
+        console.print("[yellow]No conversations were detected by the platform importer.[/yellow]")
         raise typer.Exit(code=1)
     written = export_markdown(conversations, output)
     console.print(f"[green]Exported {len(written)} conversations to {output.resolve()}[/green]")
