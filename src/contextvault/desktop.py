@@ -178,8 +178,14 @@ class ContextVaultWindow(QMainWindow):
         self.category_button.clicked.connect(self.edit_category)
         self.tags_button = QPushButton("Set tags")
         self.tags_button.clicked.connect(self.edit_tags)
+        self.attach_button = QPushButton("Add file")
+        self.attach_button.clicked.connect(self.attach_file)
+        self.export_attachments_button = QPushButton("Export files")
+        self.export_attachments_button.clicked.connect(self.export_selected_attachments)
         metadata_actions.addWidget(self.category_button)
         metadata_actions.addWidget(self.tags_button)
+        metadata_actions.addWidget(self.attach_button)
+        metadata_actions.addWidget(self.export_attachments_button)
         metadata_actions.addStretch(1)
         detail_layout.addLayout(metadata_actions)
 
@@ -339,6 +345,81 @@ class ContextVaultWindow(QMainWindow):
             self._update_conversation_metadata()
             self.refresh_conversations()
 
+    def attach_file(self) -> None:
+        if self.current_selection is None:
+            QMessageBox.information(
+                self, "No conversation selected", "Select a conversation first."
+            )
+            return
+        found = self.store.get_conversation_by_external_id(*self.current_selection)
+        if found is None:
+            QMessageBox.warning(
+                self, "Conversation unavailable", "Refresh the archive and try again."
+            )
+            return
+        summary, messages = found
+        if not messages:
+            QMessageBox.information(
+                self, "No messages", "This conversation has no messages to attach a file to."
+            )
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Add file to selected conversation", str(Path.home()), "All files (*)"
+        )
+        if not filename:
+            return
+        ordinal, accepted = QInputDialog.getInt(
+            self,
+            "Choose message",
+            f"Zero-based message position (0–{len(messages) - 1}):",
+            value=0,
+            minValue=0,
+            maxValue=len(messages) - 1,
+        )
+        if not accepted:
+            return
+        try:
+            added = self.store.add_attachment(
+                Path(filename), summary.source, summary.external_id, ordinal
+            )
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            QMessageBox.warning(self, "Could not store attachment", str(exc))
+            return
+        if not added:
+            QMessageBox.information(
+                self, "Duplicate file", "This file is already attached to that message."
+            )
+        else:
+            self.statusBar().showMessage(f"Stored attachment: {Path(filename).name}")
+        self.open_selected_item(self.conversation_list.currentItem(), None)
+
+    def export_selected_attachments(self) -> None:
+        if self.current_selection is None:
+            QMessageBox.information(
+                self, "No conversation selected", "Select a conversation first."
+            )
+            return
+        folder = QFileDialog.getExistingDirectory(
+            self, "Choose attachment export folder", str(Path.home())
+        )
+        if not folder:
+            return
+        try:
+            files = self.store.export_attachments(
+                Path(folder),
+                source=self.current_selection[0],
+                external_id=self.current_selection[1],
+            )
+        except (OSError, sqlite3.Error) as exc:
+            QMessageBox.warning(self, "Attachment export failed", str(exc))
+            return
+        if not files:
+            QMessageBox.information(
+                self, "No stored files", "This conversation has no stored binary attachments."
+            )
+            return
+        self.statusBar().showMessage(f"Exported {len(files)} unique file(s) to {folder}")
+
     def import_archive(self) -> None:
         if self.import_worker is not None and self.import_worker.isRunning():
             return
@@ -437,14 +518,21 @@ class ContextVaultWindow(QMainWindow):
         )
         self.conversation_title.setText(summary.title)
         self._update_conversation_metadata()
+        stored_attachments: dict[int, list[str]] = {}
+        for attachment in self.store.list_attachments(source, external_id):
+            stored_attachments.setdefault(attachment.message_ordinal, []).append(
+                f"{attachment.original_name} ({attachment.size_bytes:,} bytes)"
+            )
         blocks: list[str] = []
-        for message in messages:
+        for ordinal, message in enumerate(messages):
             role = html.escape(message.role)
             body = html.escape(message.content)
-            body = body.replace("\n", "<br>")
+            body = body.replace("\\n", "<br>")
+            attachment_names = [str(name) for name in message.attachments]
+            attachment_names.extend(stored_attachments.get(ordinal, []))
             attachments = ""
-            if message.attachments:
-                names = ", ".join(html.escape(str(name)) for name in message.attachments)
+            if attachment_names:
+                names = ", ".join(html.escape(name) for name in attachment_names)
                 attachments = f"<p><i>Attachments: {names}</i></p>"
             timestamp = f"<small>{html.escape(message.created_at)}</small>" if message.created_at else ""
             blocks.append(
