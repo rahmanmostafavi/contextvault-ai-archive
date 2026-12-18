@@ -3,9 +3,9 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialog
 
+from contextvault.knowledge_duplicates import KnowledgeRelationship
 from contextvault.knowledge_extraction import KnowledgeCandidate
 from contextvault.knowledge_ui import KnowledgeRelationshipsDialog, KnowledgeReviewDialog
-from contextvault.knowledge_duplicates import KnowledgeRelationship
 from contextvault.storage import KnowledgeEntrySummary
 
 
