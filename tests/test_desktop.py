@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
-from contextvault.desktop import ContextVaultWindow
+from contextvault.desktop import ContextVaultWindow, _render_message_paragraph
 from contextvault.i18n import set_current_language
 from contextvault.models import Conversation, Message
 from contextvault.storage import ArchiveStore
@@ -70,6 +70,41 @@ def test_desktop_language_selector_switches_translation_and_direction(
 
     window.language_selector.setCurrentIndex(window.language_selector.findData("en"))
     assert window.import_button.text() == "Import archive"
+    window.close()
+    application.processEvents()
+
+
+def test_mixed_persian_english_message_keeps_rtl_rendering_when_ui_language_changes(
+    tmp_path: Path,
+) -> None:
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    application = QApplication.instance() or QApplication([])
+    set_current_language("en")
+    database = tmp_path / "mixed-rtl.sqlite3"
+    mixed_text = "سلام ChatGPT — train 2112: OK"
+    ArchiveStore(database).import_conversations(
+        [
+            Conversation(
+                conversation_id="mixed-rtl-1",
+                title="Mixed RTL/LTR",
+                source="chatgpt",
+                messages=[Message(role="user", content=mixed_text)],
+            )
+        ]
+    )
+
+    window = ContextVaultWindow(database)
+    window.conversation_list.setCurrentRow(0)
+    paragraph_html = _render_message_paragraph(mixed_text)
+    assert 'dir="rtl"' in paragraph_html
+    assert "unicode-bidi:plaintext" in paragraph_html
+    assert mixed_text in window.message_view.toPlainText()
+
+    window.language_selector.setCurrentIndex(window.language_selector.findData("fa"))
+    assert mixed_text in window.message_view.toPlainText()
+    assert 'dir="rtl"' in _render_message_paragraph(mixed_text)
+
+    window.language_selector.setCurrentIndex(window.language_selector.findData("en"))
     window.close()
     application.processEvents()
 

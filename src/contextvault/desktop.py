@@ -50,6 +50,18 @@ from contextvault.storage import ArchiveStore
 DEFAULT_DATABASE = Path.home() / ".contextvault" / "archive.sqlite3"
 
 
+def _render_message_paragraph(paragraph: str) -> str:
+    """Render one message paragraph with direction inferred from its first strong character."""
+    escaped = html.escape(paragraph)
+    first_strong = next((char for char in paragraph if char.isalpha()), "")
+    direction = "rtl" if first_strong and "\u0590" <= first_strong <= "\u08ff" else "ltr"
+    alignment = "right" if direction == "rtl" else "left"
+    return (
+        f'<p dir="{direction}" style="text-align:{alignment};'
+        f'unicode-bidi:plaintext">{escaped}</p>'
+    )
+
+
 class ImportWorker(QThread):
     """Run parsing and transactional persistence outside the UI thread."""
 
@@ -819,15 +831,9 @@ class ContextVaultWindow(QMainWindow):
         for ordinal, message in enumerate(messages):
             role = html.escape(message.role)
             paragraphs = message.content.splitlines() or [message.content]
-            rendered_paragraphs: list[str] = []
-            for paragraph in paragraphs:
-                escaped = html.escape(paragraph)
-                first_strong = next((char for char in paragraph if char.isalpha()), "")
-                direction = "rtl" if first_strong and "\u0590" <= first_strong <= "\u08ff" else "ltr"
-                alignment = "right" if direction == "rtl" else "left"
-                rendered_paragraphs.append(
-                    f'<p dir="{direction}" style="text-align:{alignment};unicode-bidi:plaintext">{escaped}</p>'
-                )
+            rendered_paragraphs = [
+                _render_message_paragraph(paragraph) for paragraph in paragraphs
+            ]
             body = "".join(rendered_paragraphs)
             reference_names = [str(name) for name in message.attachments]
             stored_names = stored_attachments.get(ordinal, [])
