@@ -1,4 +1,4 @@
-""""Deterministic, review-only duplicate and possible-conflict detection."""
+"""Deterministic, review-only duplicate and possible-conflict detection."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def _normalize(value: str) -> str:
         character for character in normalized
         if not unicodedata.category(character).startswith("P")
     )
-    return re.sub(r"\\s+", " ", normalized).strip()
+    return re.sub(r"\s+", " ", normalized).strip()
 
 
 def find_knowledge_relationships(
@@ -66,4 +66,3 @@ def find_knowledge_relationships(
                     )
                 )
     return relationships
-"
