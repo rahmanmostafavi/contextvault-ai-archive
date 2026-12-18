@@ -308,7 +308,7 @@ class KnowledgeManagerDialog(QDialog):
         entry_id = int(current.data(Qt.ItemDataRole.UserRole))
         entry = self.store.get_knowledge_entry(entry_id)
         if entry is None:
-            self.detail_title.setText("Knowledge item unavailable")
+            self.detail_title.setText(translate("Knowledge item unavailable"))
             self.detail_view.clear()
             return
         self.detail_title.setText(entry.title)
@@ -366,8 +366,8 @@ class KnowledgeManagerDialog(QDialog):
         if entry_id is None:
             return
         answer = QMessageBox.question(
-            self, "Delete knowledge item",
-            "Delete this knowledge item and its source links? This cannot be undone.",
+            self, translate("Delete knowledge item"),
+            translate("Delete this knowledge item and its source links? This cannot be undone."),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -395,7 +395,7 @@ class KnowledgeManagerDialog(QDialog):
     def _extraction_completed(self, candidates: list[KnowledgeCandidate]) -> None:
         if not candidates:
             QMessageBox.information(
-                self, "No knowledge found",
+                self, translate("No knowledge found"),
                 translate("The local model did not identify durable knowledge in this conversation.")
             )
             return
@@ -414,7 +414,7 @@ class KnowledgeManagerDialog(QDialog):
             return
         self.refresh_entries()
         QMessageBox.information(
-            self, translate("Knowledge saved"), f"Saved {saved} approved knowledge item(s)."
+            self, translate("Knowledge saved"), translate("Saved {count} approved knowledge item(s).").format(count=saved)
         )
 
     def _extraction_failed(self, error: str) -> None:
