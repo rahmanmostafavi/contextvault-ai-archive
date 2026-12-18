@@ -35,6 +35,7 @@ from contextvault.exporters.html import export_html
 from contextvault.exporters.json_archive import export_json
 from contextvault.exporters.markdown import export_markdown
 from contextvault.importers import import_archive
+from contextvault.knowledge_ui import KnowledgeManagerDialog
 from contextvault.models import Conversation, Message
 from contextvault.storage import ArchiveStore
 
@@ -277,6 +278,16 @@ class ContextVaultWindow(QMainWindow):
         self.ask_action.setToolTip("Ask questions using local semantic retrieval and Ollama")
         self.ask_action.triggered.connect(self.ask_archive)
         tools_menu.addAction(self.ask_action)
+        self.knowledge_action = QAction("Personal knowledge base…", self)
+        self.knowledge_action.setToolTip("Curate and search decisions, tasks, projects, notes, ideas, and events")
+        self.knowledge_action.triggered.connect(self.open_knowledge_manager)
+        tools_menu.addAction(self.knowledge_action)
+
+    def open_knowledge_manager(self) -> None:
+        dialog = KnowledgeManagerDialog(
+            self.store, parent=self, source_conversation=self.current_selection
+        )
+        dialog.exec()
 
     def ask_archive(self) -> None:
         if self.ask_worker is not None and self.ask_worker.isRunning():
