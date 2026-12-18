@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -23,7 +23,34 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from contextvault.knowledge_extraction import (
+    KnowledgeCandidate,
+    extract_knowledge_candidates,
+    save_knowledge_candidate,
+)
 from contextvault.storage import ArchiveStore, KnowledgeEntrySummary
+
+
+class KnowledgeExtractionWorker(QThread):
+    """Run local-model extraction without blocking the desktop interface."""
+
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, database, source: str, external_id: str) -> None:
+        super().__init__()
+        self.database = database
+        self.source = source
+        self.external_id = external_id
+
+    def run(self) -> None:
+        try:
+            candidates = extract_knowledge_candidates(
+                self.database, self.source, self.external_id
+            )
+            self.completed.emit(candidates)
+        except (ImportError, OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
 class KnowledgeEntryEditor(QDialog):
@@ -85,6 +112,82 @@ class KnowledgeEntryEditor(QDialog):
         )
 
 
+class KnowledgeReviewDialog(QDialog):
+    """Require explicit item-by-item approval before extracted knowledge is saved."""
+
+    def __init__(self, candidates: list[KnowledgeCandidate], parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Review extracted knowledge")
+        self.resize(820, 560)
+        self.selected_candidates: list[KnowledgeCandidate] = []
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(
+            "Review the suggestions. Nothing is saved until you select items and confirm."
+        ))
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.candidate_list = QListWidget()
+        self.candidate_list.currentItemChanged.connect(self.show_candidate)
+        for candidate in candidates:
+            item = QListWidgetItem(
+                f"{candidate.kind.title()} · {candidate.title} · "
+                f"{candidate.confidence:.0%} confidence"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, candidate)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            self.candidate_list.addItem(item)
+        splitter.addWidget(self.candidate_list)
+        self.preview = QTextBrowser()
+        self.preview.setOpenExternalLinks(False)
+        splitter.addWidget(self.preview)
+        splitter.setSizes([350, 450])
+        layout.addWidget(splitter, 1)
+
+        buttons = QHBoxLayout()
+        select_all = QPushButton("Select all")
+        save = QPushButton("Save selected")
+        cancel = QPushButton("Cancel")
+        select_all.clicked.connect(self.select_all)
+        save.clicked.connect(self.accept_selected)
+        cancel.clicked.connect(self.reject)
+        buttons.addWidget(select_all)
+        buttons.addStretch(1)
+        buttons.addWidget(save)
+        buttons.addWidget(cancel)
+        layout.addLayout(buttons)
+
+    def show_candidate(
+        self, current: QListWidgetItem | None, _previous: QListWidgetItem | None
+    ) -> None:
+        if current is None:
+            self.preview.clear()
+            return
+        candidate = current.data(Qt.ItemDataRole.UserRole)
+        ordinals = ", ".join(str(value) for value in candidate.message_ordinals)
+        self.preview.setPlainText(
+            f"Type: {candidate.kind}\nImportance: {candidate.importance}\n"
+            f"Confidence: {candidate.confidence:.0%}\n"
+            f"Source messages: {ordinals}\n\n{candidate.content}"
+        )
+
+    def select_all(self) -> None:
+        for index in range(self.candidate_list.count()):
+            self.candidate_list.item(index).setCheckState(Qt.CheckState.Checked)
+
+    def accept_selected(self) -> None:
+        self.selected_candidates = [
+            self.candidate_list.item(index).data(Qt.ItemDataRole.UserRole)
+            for index in range(self.candidate_list.count())
+            if self.candidate_list.item(index).checkState() == Qt.CheckState.Checked
+        ]
+        if not self.selected_candidates:
+            QMessageBox.information(
+                self, "Nothing selected", "Select at least one candidate to save."
+            )
+            return
+        self.accept()
+
+
 class KnowledgeManagerDialog(QDialog):
     """Search, curate, and inspect personal knowledge with source provenance."""
 
@@ -97,6 +200,7 @@ class KnowledgeManagerDialog(QDialog):
         super().__init__(parent)
         self.store = store
         self.source_conversation = source_conversation
+        self.extraction_worker: KnowledgeExtractionWorker | None = None
         self.setWindowTitle("ContextVault — Personal knowledge")
         self.resize(980, 650)
 
@@ -144,16 +248,20 @@ class KnowledgeManagerDialog(QDialog):
         self.delete_button = QPushButton("Delete")
         self.link_button = QPushButton("Link selected conversation")
         self.link_button.setEnabled(source_conversation is not None)
+        self.extract_button = QPushButton("Extract from conversation")
+        self.extract_button.setEnabled(source_conversation is not None)
         close_button = QPushButton("Close")
         self.add_button.clicked.connect(self.add_entry)
         self.edit_button.clicked.connect(self.edit_entry)
         self.delete_button.clicked.connect(self.delete_entry)
         self.link_button.clicked.connect(self.link_current_conversation)
+        self.extract_button.clicked.connect(self.extract_from_current_conversation)
         close_button.clicked.connect(self.accept)
         actions.addWidget(self.add_button)
         actions.addWidget(self.edit_button)
         actions.addWidget(self.delete_button)
         actions.addWidget(self.link_button)
+        actions.addWidget(self.extract_button)
         actions.addStretch(1)
         actions.addWidget(close_button)
         root.addLayout(actions)
@@ -256,6 +364,60 @@ class KnowledgeManagerDialog(QDialog):
         if answer == QMessageBox.StandardButton.Yes:
             self.store.delete_knowledge_entry(entry_id)
             self.refresh_entries()
+
+    def extract_from_current_conversation(self) -> None:
+        if self.source_conversation is None:
+            return
+        if self.extraction_worker is not None and self.extraction_worker.isRunning():
+            return
+        source, external_id = self.source_conversation
+        self.extract_button.setEnabled(False)
+        self.extract_button.setText("Extracting…")
+        self.extraction_worker = KnowledgeExtractionWorker(
+            self.store.path, source, external_id
+        )
+        self.extraction_worker.completed.connect(self._extraction_completed)
+        self.extraction_worker.failed.connect(self._extraction_failed)
+        self.extraction_worker.finished.connect(self._extraction_finished)
+        self.extraction_worker.start()
+
+    def _extraction_completed(self, candidates: list[KnowledgeCandidate]) -> None:
+        if not candidates:
+            QMessageBox.information(
+                self, "No knowledge found",
+                "The local model did not identify durable knowledge in this conversation."
+            )
+            return
+        review = KnowledgeReviewDialog(candidates, self)
+        if review.exec() != QDialog.DialogCode.Accepted:
+            return
+        source, external_id = self.source_conversation
+        saved = 0
+        for candidate in review.selected_candidates:
+            save_knowledge_candidate(self.store, source, external_id, candidate)
+            saved += 1
+        self.refresh_entries()
+        QMessageBox.information(
+            self, "Knowledge saved", f"Saved {saved} approved knowledge item(s)."
+        )
+
+    def _extraction_failed(self, error: str) -> None:
+        QMessageBox.warning(self, "Knowledge extraction failed", error)
+
+    def _extraction_finished(self) -> None:
+        self.extraction_worker = None
+        self.extract_button.setText("Extract from conversation")
+        self.extract_button.setEnabled(self.source_conversation is not None)
+
+    def closeEvent(self, event) -> None:
+        if self.extraction_worker is not None and self.extraction_worker.isRunning():
+            QMessageBox.warning(
+                self, "Extraction in progress",
+                "Wait for local knowledge extraction to finish before closing this window."
+            )
+            event.ignore()
+            return
+        super().closeEvent(event)
 
     def link_current_conversation(self) -> None:
         entry_id = self._selected_entry_id()
