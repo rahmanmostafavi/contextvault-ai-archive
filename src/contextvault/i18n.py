@@ -198,6 +198,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Knowledge saved": "دانش ذخیره شد",
         "Knowledge extraction failed": "استخراج دانش ناموفق بود",
         "Extraction in progress": "استخراج در حال انجام است",
+        "Unlink selected source": "قطع پیوند منبع انتخاب‌شده",
+        "Remove this source link? The knowledge item will be kept.": "پیوند منبع حذف شود؟ مورد دانش حفظ خواهد شد.",
     },
     "tr": {
         "ContextVault — AI Conversation Archive": "ContextVault — Yapay Zekâ Konuşma Arşivi",
@@ -367,6 +369,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Knowledge saved": "Bilgi kaydedildi",
         "Knowledge extraction failed": "Bilgi çıkarma başarısız",
         "Extraction in progress": "Çıkarma devam ediyor",
+        "Unlink selected source": "Seçili kaynak bağlantısını kaldır",
+        "Remove this source link? The knowledge item will be kept.": "Kaynak bağlantısı kaldırılsın mı? Bilgi öğesi korunacaktır.",
     },
     "fr": {
         "ContextVault — AI Conversation Archive": "ContextVault — Archive de conversations IA",
@@ -536,6 +540,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Knowledge saved": "Connaissance enregistrée",
         "Knowledge extraction failed": "Échec de l’extraction des connaissances",
         "Extraction in progress": "Extraction en cours",
+        "Unlink selected source": "Délier la source sélectionnée",
+        "Remove this source link? The knowledge item will be kept.": "Supprimer ce lien source ? L’élément de connaissance sera conservé.",
     },
     "es": {
         "ContextVault — AI Conversation Archive": "ContextVault — Archivo de conversaciones de IA",
@@ -705,6 +711,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Knowledge saved": "Conocimiento guardado",
         "Knowledge extraction failed": "Error al extraer conocimiento",
         "Extraction in progress": "Extracción en curso",
+        "Unlink selected source": "Desvincular la fuente seleccionada",
+        "Remove this source link? The knowledge item will be kept.": "¿Eliminar este vínculo de origen? El elemento de conocimiento se conservará.",
     },
     "zh": {
         "ContextVault — AI Conversation Archive": "ContextVault — AI 对话档案",
@@ -874,6 +882,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Knowledge saved": "知识已保存",
         "Knowledge extraction failed": "知识提取失败",
         "Extraction in progress": "正在提取",
+        "Unlink selected source": "取消所选来源关联",
+        "Remove this source link? The knowledge item will be kept.": "要删除此来源关联吗？知识条目将保留。",
     },
     "ja": {
         "ContextVault — AI Conversation Archive": "ContextVault — AI会話アーカイブ",
@@ -1043,6 +1053,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Knowledge saved": "ナレッジを保存しました",
         "Knowledge extraction failed": "ナレッジの抽出に失敗しました",
         "Extraction in progress": "抽出中です",
+        "Unlink selected source": "選択したソースのリンクを解除",
+        "Remove this source link? The knowledge item will be kept.": "このソースリンクを削除しますか？ナレッジ項目は保持されます。",
     },
 }
 

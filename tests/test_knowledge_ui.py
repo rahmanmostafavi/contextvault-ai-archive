@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from contextvault.i18n import set_current_language
 from contextvault.knowledge_ui import KnowledgeEntryEditor, KnowledgeManagerDialog
@@ -84,4 +84,45 @@ def test_knowledge_dialogs_follow_persisted_language_and_rtl(tmp_path: Path) -> 
     dialog.close()
     set_current_language("en")
     application.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+    application.processEvents()
+
+
+
+def test_knowledge_manager_can_unlink_source_without_deleting_knowledge(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    application = QApplication.instance() or QApplication([])
+    store = ArchiveStore(tmp_path / "knowledge-unlink.sqlite3")
+    store.import_conversations(
+        [
+            Conversation(
+                conversation_id="unlink-source-1",
+                title="Source conversation",
+                source="chatgpt",
+                messages=[Message(role="assistant", content="Keep the data local.")],
+            )
+        ]
+    )
+    entry_id = store.create_knowledge_entry(
+        "decision", "Local data", "Store all data locally.",
+        sources=[("chatgpt", "unlink-source-1", 0)],
+    )
+    dialog = KnowledgeManagerDialog(store)
+    dialog.refresh_entries(select_id=entry_id)
+    assert dialog.source_list.count() == 1
+    source_item = dialog.source_list.item(0)
+    dialog.source_list.setCurrentItem(source_item)
+    monkeypatch.setattr(
+        "contextvault.knowledge_ui.QMessageBox.question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
+
+    dialog.unlink_selected_source()
+
+    assert store.get_knowledge_entry(entry_id) is not None
+    assert store.list_knowledge_sources(entry_id) == []
+    assert dialog.source_list.count() == 0
+    assert store.verify() == []
+    dialog.close()
     application.processEvents()

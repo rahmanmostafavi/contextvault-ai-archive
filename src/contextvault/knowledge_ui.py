@@ -243,8 +243,18 @@ class KnowledgeManagerDialog(QDialog):
         self.detail_title.setWordWrap(True)
         self.detail_view = QTextBrowser()
         self.detail_view.setOpenExternalLinks(False)
+        self.source_list = QListWidget()
+        self.source_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
+        self.unlink_source_button = QPushButton("Unlink selected source")
+        self.unlink_source_button.setEnabled(False)
+        self.source_list.currentItemChanged.connect(
+            lambda current, _previous: self.unlink_source_button.setEnabled(current is not None)
+        )
+        self.unlink_source_button.clicked.connect(self.unlink_selected_source)
         detail_layout.addWidget(self.detail_title)
         detail_layout.addWidget(self.detail_view, 1)
+        detail_layout.addWidget(self.source_list)
+        detail_layout.addWidget(self.unlink_source_button)
         splitter.addWidget(details)
         splitter.setSizes([360, 600])
         root.addWidget(splitter, 1)
@@ -304,6 +314,8 @@ class KnowledgeManagerDialog(QDialog):
         self, current: QListWidgetItem | None, _previous: QListWidgetItem | None
     ) -> None:
         if current is None:
+            self.source_list.clear()
+            self.unlink_source_button.setEnabled(False)
             return
         entry_id = int(current.data(Qt.ItemDataRole.UserRole))
         entry = self.store.get_knowledge_entry(entry_id)
@@ -314,11 +326,17 @@ class KnowledgeManagerDialog(QDialog):
         self.detail_title.setText(entry.title)
         sources = self.store.list_knowledge_sources(entry_id)
         source_lines = []
+        self.source_list.clear()
         for source in sources:
             location = (
                 f"message {source.message_ordinal}"
                 if source.message_ordinal is not None else "conversation"
             )
+            source_item = QListWidgetItem(
+                f"{source.source} · {source.conversation_title} · {location} · {source.status}"
+            )
+            source_item.setData(Qt.ItemDataRole.UserRole, source.source_id)
+            self.source_list.addItem(source_item)
             source_lines.append(
                 f"- {source.source} · {source.conversation_title} · {location} "
                 f"· {source.status}"
@@ -333,6 +351,26 @@ class KnowledgeManagerDialog(QDialog):
             + ("\n".join(source_lines) if source_lines else translate("No sources linked."))
         )
         self.detail_view.setPlainText(body)
+        self.unlink_source_button.setEnabled(self.source_list.currentItem() is not None)
+
+    def unlink_selected_source(self) -> None:
+        entry_id = self._selected_entry_id()
+        source_item = self.source_list.currentItem()
+        if entry_id is None or source_item is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            translate("Unlink selected source"),
+            translate("Remove this source link? The knowledge item will be kept."),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        source_id = int(source_item.data(Qt.ItemDataRole.UserRole))
+        self.store.unlink_knowledge_source(entry_id, source_id)
+        self.show_selected_entry(self.entry_list.currentItem(), None)
+        self.refresh_entries(select_id=entry_id)
 
     def add_entry(self) -> None:
         editor = KnowledgeEntryEditor(self)
