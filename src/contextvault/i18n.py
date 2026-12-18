@@ -806,7 +806,14 @@ def apply_translations(root: QWidget, language: str | None = None) -> None:
         update_text(widget, "placeholderText", "setPlaceholderText")
         update_text(widget, "toolTip", "setToolTip")
         if isinstance(widget, QComboBox):
+            translatable_values = {
+                "decision", "task", "project", "note", "idea", "event",
+                "active", "completed", "archived", "superseded",
+            }
             for index in range(widget.count()):
+                data = widget.itemData(index, Qt.ItemDataRole.UserRole)
+                if data is not None and data not in translatable_values:
+                    continue
                 source = widget.itemData(index, Qt.ItemDataRole.UserRole + 1)
                 if source is None:
                     source = widget.itemText(index)
