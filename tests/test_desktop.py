@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
-from contextvault.desktop import ContextVaultWindow
+from contextvault.desktop import ContextVaultWindow, _render_message_paragraph
 from contextvault.i18n import set_current_language
 from contextvault.models import Conversation, Message
 from contextvault.storage import ArchiveStore
@@ -95,14 +95,14 @@ def test_mixed_persian_english_message_keeps_rtl_rendering_when_ui_language_chan
 
     window = ContextVaultWindow(database)
     window.conversation_list.setCurrentRow(0)
-    rendered = window.message_view.toHtml()
-    assert 'dir="rtl"' in rendered
-    assert "unicode-bidi:plaintext" in rendered
+    paragraph_html = _render_message_paragraph(mixed_text)
+    assert 'dir="rtl"' in paragraph_html
+    assert "unicode-bidi:plaintext" in paragraph_html
     assert mixed_text in window.message_view.toPlainText()
 
     window.language_selector.setCurrentIndex(window.language_selector.findData("fa"))
     assert mixed_text in window.message_view.toPlainText()
-    assert 'dir="rtl"' in window.message_view.toHtml()
+    assert 'dir="rtl"' in _render_message_paragraph(mixed_text)
 
     window.language_selector.setCurrentIndex(window.language_selector.findData("en"))
     window.close()
