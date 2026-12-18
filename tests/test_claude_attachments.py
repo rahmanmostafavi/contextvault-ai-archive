@@ -105,3 +105,27 @@ def test_claude_import_removes_unsupported_device_placeholder(tmp_path: Path) ->
     assert "متن فارسی" in result[0].messages[0].content
     assert "English text retained" in result[0].messages[0].content
     assert "This block is not supported" not in result[0].messages[0].content
+
+
+def test_claude_import_removes_inline_unsupported_device_placeholder(tmp_path: Path) -> None:
+    source = tmp_path / "conversations.json"
+    source.write_text(
+        json.dumps(
+            [
+                {
+                    "uuid": "inline-placeholder",
+                    "chat_messages": [
+                        {
+                            "sender": "assistant",
+                            "text": "Before placeholder: This block is not supported on your current device yet. After placeholder."
+                        }
+                    ],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = import_claude(source)
+
+    assert result[0].messages[0].content == "Before placeholder:  After placeholder."
