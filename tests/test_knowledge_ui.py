@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QPushButton
 
 from contextvault.knowledge_ui import KnowledgeEntryEditor, KnowledgeManagerDialog
@@ -82,5 +83,5 @@ def test_knowledge_dialogs_follow_persisted_language_and_rtl(tmp_path: Path) -> 
     editor.close()
     dialog.close()
     set_current_language("en")
-    application.setLayoutDirection(application.layoutDirection().LeftToRight)
+    application.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
     application.processEvents()
