@@ -102,10 +102,14 @@ def _attachment_references(value: Any) -> list[str]:
 
 
 def _clean_export_text(value: str) -> str:
-    """Remove unsupported-device placeholder text emitted by some exports."""
+    """Remove standalone unsupported-device placeholder lines from exported text."""
     placeholder = "This block is not supported on your current device yet."
-    return "\n".join(line for line in value.splitlines() if line.strip() != placeholder).strip()
-
+    invisible = str.maketrans("", "", "\u200b\u200c\u200d\ufeff")
+    return "\\n".join(
+        line
+        for line in value.splitlines()
+        if line.translate(invisible).strip() != placeholder
+    ).strip()
 
 def import_chatgpt(path: Path) -> list[Conversation]:
     """Load ChatGPT's conversations.json export, including its message-node mapping."""
