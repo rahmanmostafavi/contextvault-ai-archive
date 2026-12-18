@@ -68,7 +68,7 @@ def _apply_message_block_directions(document) -> None:
     while block.isValid():
         paragraph = block.text()
         first_strong = next((char for char in paragraph if char.isalpha()), "")
-        rtl = bool(first_strong and "\\u0590" <= first_strong <= "\\u08ff")
+        rtl = bool(first_strong and "\u0590" <= first_strong <= "\u08ff")
         block_format = QTextBlockFormat(block.blockFormat())
         block_format.setLayoutDirection(
             Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight
