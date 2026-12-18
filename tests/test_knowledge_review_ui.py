@@ -49,7 +49,6 @@ def test_knowledge_review_requires_explicit_selection_before_acceptance() -> Non
     application.processEvents()
 
 
-
 def _knowledge_entry(entry_id: int, title: str) -> KnowledgeEntrySummary:
     return KnowledgeEntrySummary(
         entry_id=entry_id,
