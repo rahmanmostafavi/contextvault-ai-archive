@@ -122,6 +122,8 @@ def extract_knowledge_candidates(
         raise ValueError("Extraction chunk size must be between 1 and 100.")
     if timeout <= 0:
         raise ValueError("Extraction timeout must be greater than zero.")
+    if not llm_model.strip():
+        raise ValueError("A local model name is required.")
     _validate_local_ollama_url(ollama_url)
 
     found = ArchiveStore(database).get_conversation_by_external_id(source, external_id)
@@ -171,6 +173,8 @@ def extract_knowledge_candidates(
         except json.JSONDecodeError as exc:
             raise RuntimeError("Ollama returned invalid JSON.") from exc
 
+        if not isinstance(response_data, dict):
+            raise RuntimeError("Ollama response must be a JSON object.")
         raw_candidates = response_data.get("response")
         if not isinstance(raw_candidates, str) or not raw_candidates.strip():
             raise RuntimeError("Ollama response did not contain extraction JSON.")
@@ -179,6 +183,22 @@ def extract_knowledge_candidates(
             if key not in seen:
                 seen.add(key)
                 candidates.append(candidate)
+                continue
+            existing_index = next(
+                index for index, existing in enumerate(candidates)
+                if (existing.kind, existing.title.casefold()) == key
+            )
+            existing = candidates[existing_index]
+            candidates[existing_index] = KnowledgeCandidate(
+                kind=existing.kind,
+                title=existing.title,
+                content=existing.content,
+                importance=max(existing.importance, candidate.importance),
+                confidence=max(existing.confidence, candidate.confidence),
+                message_ordinals=tuple(
+                    sorted(set(existing.message_ordinals) | set(candidate.message_ordinals))
+                ),
+            )
     return candidates
 
 
