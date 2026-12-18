@@ -26,6 +26,10 @@ from PySide6.QtWidgets import (
 )
 
 from contextvault.i18n import apply_translations, current_language, translate
+from contextvault.knowledge_duplicates import (
+    KnowledgeRelationship,
+    find_knowledge_relationships,
+)
 from contextvault.knowledge_extraction import (
     KnowledgeCandidate,
     extract_knowledge_candidates,
@@ -195,6 +199,60 @@ class KnowledgeReviewDialog(QDialog):
         self.accept()
 
 
+class KnowledgeRelationshipsDialog(QDialog):
+    """Show possible duplicate and same-title knowledge relationships without mutation."""
+
+    def __init__(
+        self, relationships: list[KnowledgeRelationship],
+        entries: list[KnowledgeEntrySummary],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Review possible duplicates")
+        self.resize(760, 480)
+        titles = {entry.entry_id: entry.title for entry in entries}
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(
+            translate("These are review suggestions only. No knowledge items will be changed.")
+        ))
+        self.relationship_list = QListWidget()
+        for relationship in relationships:
+            first = titles.get(relationship.first_entry_id, str(relationship.first_entry_id))
+            second = titles.get(relationship.second_entry_id, str(relationship.second_entry_id))
+            kind = translate("Exact duplicate") if relationship.relationship == "duplicate" else translate("Needs review")
+            item = QListWidgetItem(f"{kind}: {first}  ↔  {second}")
+            item.setData(Qt.ItemDataRole.UserRole, relationship)
+            self.relationship_list.addItem(item)
+        self.details = QTextBrowser()
+        self.details.setOpenExternalLinks(False)
+        self.relationship_list.currentItemChanged.connect(self._show_relationship)
+        layout.addWidget(self.relationship_list, 1)
+        layout.addWidget(self.details)
+        if not relationships:
+            self.relationship_list.addItem(
+                translate("No possible duplicates or same-title differences were found.")
+            )
+        else:
+            self.relationship_list.setCurrentRow(0)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.reject)
+        buttons.accepted.connect(self.accept)
+        layout.addWidget(buttons)
+        apply_translations(self, current_language())
+
+    def _show_relationship(
+        self, current: QListWidgetItem | None, _previous: QListWidgetItem | None
+    ) -> None:
+        if current is None:
+            self.details.clear()
+            return
+        relationship = current.data(Qt.ItemDataRole.UserRole)
+        if relationship is None:
+            self.details.clear()
+            return
+        self.details.setPlainText(translate(relationship.reason))
+
+
 class KnowledgeManagerDialog(QDialog):
     """Search, curate, and inspect personal knowledge with source provenance."""
 
@@ -267,22 +325,31 @@ class KnowledgeManagerDialog(QDialog):
         self.link_button.setEnabled(source_conversation is not None)
         self.extract_button = QPushButton("Extract from conversation")
         self.extract_button.setEnabled(source_conversation is not None)
+        self.relationships_button = QPushButton("Review duplicates")
         close_button = QPushButton("Close")
         self.add_button.clicked.connect(self.add_entry)
         self.edit_button.clicked.connect(self.edit_entry)
         self.delete_button.clicked.connect(self.delete_entry)
         self.link_button.clicked.connect(self.link_current_conversation)
         self.extract_button.clicked.connect(self.extract_from_current_conversation)
+        self.relationships_button.clicked.connect(self.review_relationships)
         close_button.clicked.connect(self.accept)
         actions.addWidget(self.add_button)
         actions.addWidget(self.edit_button)
         actions.addWidget(self.delete_button)
         actions.addWidget(self.link_button)
         actions.addWidget(self.extract_button)
+        actions.addWidget(self.relationships_button)
         actions.addStretch(1)
         actions.addWidget(close_button)
         root.addLayout(actions)
         self.refresh_entries()
+
+    def review_relationships(self) -> None:
+        entries = self.store.list_knowledge_entries(limit=1000, offset=0)
+        relationships = find_knowledge_relationships(entries)
+        dialog = KnowledgeRelationshipsDialog(relationships, entries, self)
+        dialog.exec()
 
     def _selected_entry_id(self) -> int | None:
         item = self.entry_list.currentItem()
