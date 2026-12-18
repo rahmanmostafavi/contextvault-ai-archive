@@ -34,6 +34,13 @@ from PySide6.QtWidgets import (
 from contextvault.exporters.html import export_html
 from contextvault.exporters.json_archive import export_json
 from contextvault.exporters.markdown import export_markdown
+from contextvault.i18n import (
+    LANGUAGE_NAMES,
+    SUPPORTED_LANGUAGES,
+    apply_translations,
+    current_language,
+    set_current_language,
+)
 from contextvault.importers import import_archive
 from contextvault.knowledge_ui import KnowledgeManagerDialog
 from contextvault.models import Conversation, Message
@@ -93,6 +100,7 @@ class ContextVaultWindow(QMainWindow):
     def __init__(self, database: Path = DEFAULT_DATABASE) -> None:
         super().__init__()
         self.database = database
+        self.language = current_language()
         self.store = ArchiveStore(database)
         self.current_selection: tuple[str, str] | None = None
         self.current_database_id: int | None = None
@@ -112,6 +120,7 @@ class ContextVaultWindow(QMainWindow):
         self._build_ui()
         self._apply_style()
         self.refresh_conversations()
+        apply_translations(self, self.language)
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -129,6 +138,17 @@ class ContextVaultWindow(QMainWindow):
         brand.addWidget(subtitle)
         header.addLayout(brand)
         header.addStretch(1)
+        language_label = QLabel("Language")
+        self.language_selector = QComboBox()
+        self.language_selector.setObjectName("languageSelector")
+        for code in SUPPORTED_LANGUAGES:
+            self.language_selector.addItem(LANGUAGE_NAMES[code], code)
+        self.language_selector.setCurrentIndex(
+            self.language_selector.findData(self.language)
+        )
+        self.language_selector.currentIndexChanged.connect(self.change_language)
+        header.addWidget(language_label)
+        header.addWidget(self.language_selector)
 
         self.import_button = QPushButton("Import archive")
         self.import_button.setObjectName("primaryButton")
@@ -283,6 +303,14 @@ class ContextVaultWindow(QMainWindow):
         self.knowledge_action.triggered.connect(self.open_knowledge_manager)
         tools_menu.addAction(self.knowledge_action)
 
+    def change_language(self, _index: int) -> None:
+        language = self.language_selector.currentData()
+        if language not in SUPPORTED_LANGUAGES:
+            return
+        self.language = language
+        set_current_language(language)
+        apply_translations(self, language)
+
     def open_knowledge_manager(self) -> None:
         dialog = KnowledgeManagerDialog(
             self.store, parent=self, source_conversation=self.current_selection
@@ -426,6 +454,7 @@ class ContextVaultWindow(QMainWindow):
             "Filtered conversations" if filtered else "Recent conversations"
         )
         self.statusBar().showMessage(f"Archive loaded · {self.database}")
+        apply_translations(self, self.language)
 
     def load_more_conversations(self) -> None:
         if self.search_input.text().strip():
