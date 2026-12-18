@@ -61,7 +61,7 @@ def _clean_export_text(value: str) -> str:
     """Remove standalone unsupported-device placeholder lines from exported text."""
     placeholder = "This block is not supported on your current device yet."
     invisible = str.maketrans("", "", "\u200b\u200c\u200d\ufeff")
-    return "\\n".join(
+    return "\n".join(
         line
         for line in value.splitlines()
         if line.translate(invisible).strip() != placeholder
