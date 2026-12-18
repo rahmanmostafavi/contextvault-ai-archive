@@ -140,6 +140,46 @@ def test_extraction_chunks_messages_and_saves_provenance(
     assert sources[0].status == "available"
 
 
+def test_duplicate_candidates_from_different_chunks_merge_source_ordinals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = tmp_path / "archive.sqlite3"
+    _store_with_conversation(database)
+    calls = 0
+
+    def fake_open(request, timeout):
+        nonlocal calls
+        ordinal = calls
+        calls += 1
+        response = {
+            "response": json.dumps(
+                {
+                    "items": [
+                        {
+                            "kind": "decision",
+                            "title": "Keep data local",
+                            "content": "The project remains local-first.",
+                            "importance": 4,
+                            "confidence": 0.8,
+                            "message_ordinals": [ordinal],
+                        }
+                    ]
+                }
+            )
+        }
+        return io.BytesIO(json.dumps(response).encode("utf-8"))
+
+    monkeypatch.setattr(
+        "contextvault.knowledge_extraction._open_local_request", fake_open
+    )
+    candidates = extract_knowledge_candidates(
+        database, "chatgpt", "extract-fixture-1", chunk_size=1
+    )
+
+    assert len(candidates) == 1
+    assert candidates[0].message_ordinals == (0, 1)
+
+
 @pytest.mark.parametrize(
     "response",
     [
