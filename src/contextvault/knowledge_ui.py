@@ -102,7 +102,7 @@ class KnowledgeEntryEditor(QDialog):
 
     def _accept_if_valid(self) -> None:
         if not self.title_input.text().strip() or not self.content_input.toPlainText().strip():
-            QMessageBox.warning(self, "Incomplete entry", "Title and content are required.")
+            QMessageBox.warning(self, translate("Incomplete entry"), translate("Title and content are required."))
             return
         self.accept()
 
@@ -126,15 +126,15 @@ class KnowledgeReviewDialog(QDialog):
         self.selected_candidates: list[KnowledgeCandidate] = []
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(
-            "Review the suggestions. Nothing is saved until you select items and confirm."
+            translate("Review the suggestions. Nothing is saved until you select items and confirm.")
         ))
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self.candidate_list = QListWidget()
         self.candidate_list.currentItemChanged.connect(self.show_candidate)
         for candidate in candidates:
             item = QListWidgetItem(
-                f"{candidate.kind.title()} · {candidate.title} · "
-                f"{candidate.confidence:.0%} confidence"
+                f"{translate(candidate.kind.title())} · {candidate.title} · "
+                f"{candidate.confidence:.0%} {translate('Confidence').lower()}"
             )
             item.setData(Qt.ItemDataRole.UserRole, candidate)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
@@ -188,7 +188,8 @@ class KnowledgeReviewDialog(QDialog):
         ]
         if not self.selected_candidates:
             QMessageBox.information(
-                self, "Nothing selected", "Select at least one candidate to save."
+                self, translate("Nothing selected"),
+                translate("Select at least one candidate to save."),
             )
             return
         self.accept()
@@ -272,7 +273,6 @@ class KnowledgeManagerDialog(QDialog):
         actions.addWidget(close_button)
         root.addLayout(actions)
         self.refresh_entries()
-        apply_translations(self, current_language())
 
     def _selected_entry_id(self) -> int | None:
         item = self.entry_list.currentItem()
@@ -287,9 +287,9 @@ class KnowledgeManagerDialog(QDialog):
         self.entry_list.clear()
         for entry in entries:
             item = QListWidgetItem(
-                f"{entry.kind.title()} · {entry.title}\n"
-                f"{entry.status.title()} · importance {entry.importance} · "
-                f"{entry.source_count} source(s)"
+                f"{translate(entry.kind.title())} · {entry.title}\n"
+                f"{translate(entry.status.title())} · {translate('Importance').lower()} {entry.importance} · "
+                f"{entry.source_count} {translate('Sources').lower()}"
             )
             item.setData(Qt.ItemDataRole.UserRole, entry.entry_id)
             self.entry_list.addItem(item)
@@ -298,6 +298,7 @@ class KnowledgeManagerDialog(QDialog):
         if self.entry_list.count() == 0:
             self.detail_title.setText("No knowledge items")
             self.detail_view.clear()
+        apply_translations(self, current_language())
 
     def show_selected_entry(
         self, current: QListWidgetItem | None, _previous: QListWidgetItem | None
@@ -329,7 +330,7 @@ class KnowledgeManagerDialog(QDialog):
             f"{translate('Status')}: {translate(entry.status.title())}\n"
             f"{translate('Importance')}: {entry.importance}\n\n{entry.content}\n\n"
             f"{translate('Sources')} ({len(sources)}):\n"
-            + ("\n".join(source_lines) if source_lines else "No sources linked.")
+            + ("\n".join(source_lines) if source_lines else translate("No sources linked."))
         )
         self.detail_view.setPlainText(body)
 
@@ -382,6 +383,7 @@ class KnowledgeManagerDialog(QDialog):
         source, external_id = self.source_conversation
         self.extract_button.setEnabled(False)
         self.extract_button.setText("Extracting…")
+        apply_translations(self, current_language())
         self.extraction_worker = KnowledgeExtractionWorker(
             self.store.path, source, external_id
         )
@@ -394,7 +396,7 @@ class KnowledgeManagerDialog(QDialog):
         if not candidates:
             QMessageBox.information(
                 self, "No knowledge found",
-                "The local model did not identify durable knowledge in this conversation."
+                translate("The local model did not identify durable knowledge in this conversation.")
             )
             return
         review = KnowledgeReviewDialog(candidates, self)
@@ -407,27 +409,28 @@ class KnowledgeManagerDialog(QDialog):
                 save_knowledge_candidate(self.store, source, external_id, candidate)
                 saved += 1
         except (ValueError, KeyError, sqlite3.Error) as exc:
-            QMessageBox.warning(self, "Could not save knowledge", str(exc))
+            QMessageBox.warning(self, translate("Could not save knowledge"), str(exc))
             self.refresh_entries()
             return
         self.refresh_entries()
         QMessageBox.information(
-            self, "Knowledge saved", f"Saved {saved} approved knowledge item(s)."
+            self, translate("Knowledge saved"), f"Saved {saved} approved knowledge item(s)."
         )
 
     def _extraction_failed(self, error: str) -> None:
-        QMessageBox.warning(self, "Knowledge extraction failed", error)
+        QMessageBox.warning(self, translate("Knowledge extraction failed"), error)
 
     def _extraction_finished(self) -> None:
         self.extraction_worker = None
         self.extract_button.setText("Extract from conversation")
         self.extract_button.setEnabled(self.source_conversation is not None)
+        apply_translations(self, current_language())
 
     def closeEvent(self, event) -> None:
         if self.extraction_worker is not None and self.extraction_worker.isRunning():
             QMessageBox.warning(
-                self, "Extraction in progress",
-                "Wait for local knowledge extraction to finish before closing this window."
+                self, translate("Extraction in progress"),
+                translate("Wait for local knowledge extraction to finish before closing this window.")
             )
             event.ignore()
             return
@@ -442,6 +445,6 @@ class KnowledgeManagerDialog(QDialog):
                 entry_id, self.source_conversation[0], self.source_conversation[1]
             )
         except (ValueError, KeyError) as exc:
-            QMessageBox.warning(self, "Could not link source", str(exc))
+            QMessageBox.warning(self, translate("Could not link source"), str(exc))
             return
         self.show_selected_entry(self.entry_list.currentItem(), None)
