@@ -882,7 +882,7 @@ class ContextVaultWindow(QMainWindow):
                 QMessageBox.warning(
                     self, translate("Could not open attachment"),
                     translate("Windows could not find an application associated with this file type. ")
-                    translate("Use Export files to save it to a chosen folder."),
+                    + translate("Use Export files to save it to a chosen folder."),
                 )
                 return
             self.statusBar().showMessage(f"Opened attachment: {attachment.original_name}")
