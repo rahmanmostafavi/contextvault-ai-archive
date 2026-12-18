@@ -408,7 +408,7 @@ class ContextVaultWindow(QMainWindow):
         for summary in summaries:
             item = QListWidgetItem(
                 f"{summary.title}\n{summary.source.upper()}  ·  "
-                translate("{count} messages").format(count=summary.message_count)
+                + translate("{count} messages").format(count=summary.message_count)
             )
             item.setData(
                 Qt.ItemDataRole.UserRole, (summary.source, summary.external_id)
@@ -489,7 +489,10 @@ class ContextVaultWindow(QMainWindow):
             return
         summary, _messages = found
         tags = self.store.get_tags(self.current_database_id)
-        details = [summary.source.upper(), f"{summary.message_count} messages"]
+        details = [
+            summary.source.upper(),
+            translate("{count} messages").format(count=summary.message_count),
+        ]
         if summary.created_at:
             details.append(summary.created_at)
         if summary.category:
