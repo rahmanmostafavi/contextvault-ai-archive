@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from contextvault.i18n import apply_translations, current_language
 from contextvault.knowledge_extraction import (
     KnowledgeCandidate,
     extract_knowledge_candidates,
@@ -97,6 +98,7 @@ class KnowledgeEntryEditor(QDialog):
             self.content_input.setPlainText(entry.content)
             self.status_input.setCurrentIndex(self.status_input.findData(entry.status))
             self.importance_input.setValue(entry.importance)
+        apply_translations(self, current_language())
 
     def _accept_if_valid(self) -> None:
         if not self.title_input.text().strip() or not self.content_input.toPlainText().strip():
@@ -157,6 +159,7 @@ class KnowledgeReviewDialog(QDialog):
         buttons.addWidget(save)
         buttons.addWidget(cancel)
         layout.addLayout(buttons)
+        apply_translations(self, current_language())
 
     def show_candidate(
         self, current: QListWidgetItem | None, _previous: QListWidgetItem | None
@@ -268,6 +271,7 @@ class KnowledgeManagerDialog(QDialog):
         actions.addWidget(close_button)
         root.addLayout(actions)
         self.refresh_entries()
+        apply_translations(self, current_language())
 
     def _selected_entry_id(self) -> int | None:
         item = self.entry_list.currentItem()
