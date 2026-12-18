@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from contextvault.i18n import apply_translations, current_language
+from contextvault.i18n import apply_translations, current_language, translate
 from contextvault.knowledge_extraction import (
     KnowledgeCandidate,
     extract_knowledge_candidates,
@@ -170,9 +170,10 @@ class KnowledgeReviewDialog(QDialog):
         candidate = current.data(Qt.ItemDataRole.UserRole)
         ordinals = ", ".join(str(value) for value in candidate.message_ordinals)
         self.preview.setPlainText(
-            f"Type: {candidate.kind}\nImportance: {candidate.importance}\n"
-            f"Confidence: {candidate.confidence:.0%}\n"
-            f"Source messages: {ordinals}\n\n{candidate.content}"
+            f"{translate('Type')}: {translate(candidate.kind.title())}\n"
+            f"{translate('Importance')}: {candidate.importance}\n"
+            f"{translate('Confidence')}: {candidate.confidence:.0%}\n"
+            f"{translate('Source messages')}: {ordinals}\n\n{candidate.content}"
         )
 
     def select_all(self) -> None:
@@ -324,9 +325,11 @@ class KnowledgeManagerDialog(QDialog):
             if source.message_excerpt:
                 source_lines.append(f"  {source.message_excerpt}")
         body = (
-            f"Type: {entry.kind}\nStatus: {entry.status}\n"
-            f"Importance: {entry.importance}\n\n{entry.content}\n\n"
-            f"Sources ({len(sources)}):\n" + ("\n".join(source_lines) if source_lines else "No sources linked.")
+            f"{translate('Type')}: {translate(entry.kind.title())}\n"
+            f"{translate('Status')}: {translate(entry.status.title())}\n"
+            f"{translate('Importance')}: {entry.importance}\n\n{entry.content}\n\n"
+            f"{translate('Sources')} ({len(sources)}):\n"
+            + ("\n".join(source_lines) if source_lines else "No sources linked.")
         )
         self.detail_view.setPlainText(body)
 
