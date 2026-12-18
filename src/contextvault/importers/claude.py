@@ -58,10 +58,10 @@ def _attachments(raw_attachments: Any, raw_files: Any) -> list[str]:
 
 
 def _clean_export_text(value: str) -> str:
-    """Remove unsupported-device placeholder text emitted by some exports."""
+    """Remove unsupported-device placeholders wherever they occur in exported text."""
     placeholder = "This block is not supported on your current device yet."
-    return "\n".join(line for line in value.splitlines() if line.strip() != placeholder).strip()
-
+    cleaned = value.replace(placeholder, "")
+    return "\n".join(line.rstrip() for line in cleaned.splitlines() if line.strip()).strip()
 
 def import_claude(path: Path) -> list[Conversation]:
     """Load Claude's conversations.json export into normalized conversations."""
