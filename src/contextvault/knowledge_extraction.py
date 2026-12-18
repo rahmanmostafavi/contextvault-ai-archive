@@ -90,7 +90,7 @@ def _parse_candidates(raw: str, allowed_ordinals: set[int]) -> list[KnowledgeCan
     except json.JSONDecodeError as exc:
         raise RuntimeError("The local model returned invalid JSON for knowledge extraction.") from exc
     if not isinstance(document, dict) or not isinstance(document.get("items"), list):
-        raise RuntimeError("The local model response must contain an 'items' array.")
+        raise TypeError("The local model response must contain an 'items' array.")
     candidates: list[KnowledgeCandidate] = []
     for item in document["items"][:_MAX_ITEMS_PER_CHUNK]:
         if not isinstance(item, dict):
@@ -204,7 +204,7 @@ def extract_knowledge_candidates(
             raise RuntimeError("Ollama returned invalid JSON.") from exc
 
         if not isinstance(response_data, dict):
-            raise RuntimeError("Ollama response must be a JSON object.")
+            raise TypeError("Ollama response must be a JSON object.")
         raw_candidates = response_data.get("response")
         if not isinstance(raw_candidates, str) or not raw_candidates.strip():
             raise RuntimeError("Ollama response did not contain extraction JSON.")
