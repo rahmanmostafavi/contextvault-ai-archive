@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QAction, QDesktopServices, QFont, QTextBlockFormat, QTextCursor
+from PySide6.QtGui import QAction, QDesktopServices, QFont, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -69,7 +69,7 @@ def _apply_message_block_directions(document) -> None:
         paragraph = block.text()
         first_strong = next((char for char in paragraph if char.isalpha()), "")
         rtl = bool(first_strong and "\u0590" <= first_strong <= "\u08ff")
-        block_format = QTextBlockFormat(block.blockFormat())
+        block_format = block.blockFormat()
         block_format.setLayoutDirection(
             Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight
         )
