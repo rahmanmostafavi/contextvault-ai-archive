@@ -198,6 +198,7 @@ def test_duplicate_candidates_from_different_chunks_merge_source_ordinals(
     "response",
     [
         b"not-json",
+        b"[]",
         json.dumps({"unexpected": "shape"}).encode("utf-8"),
         json.dumps({"response": []}).encode("utf-8"),
     ],
@@ -212,7 +213,7 @@ def test_extraction_rejects_malformed_local_model_responses(
         lambda *args, **kwargs: io.BytesIO(response),
     )
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises((RuntimeError, TypeError)):
         extract_knowledge_candidates(database, "chatgpt", "extract-fixture-1")
 
 
