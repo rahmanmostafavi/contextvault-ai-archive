@@ -106,7 +106,7 @@ def test_claude_import_removes_placeholder_with_zero_width_characters(tmp_path: 
                     "chat_messages": [
                         {
                             "sender": "assistant",
-                            "text": f"متن حفظ‌شده\\n{hidden_placeholder}\\nادامه پیام",
+                            "text": f"متن حفظ‌شده\n{hidden_placeholder}\nادامه پیام",
                         }
                     ],
                 }
@@ -118,7 +118,7 @@ def test_claude_import_removes_placeholder_with_zero_width_characters(tmp_path: 
 
     result = import_claude(source)
 
-    assert result[0].messages[0].content == "متن حفظ‌شده\\nادامه پیام"
+    assert result[0].messages[0].content == "متن حفظ‌شده\nادامه پیام"
 
 
 def test_chatgpt_import_removes_placeholder_with_zero_width_characters(tmp_path: Path) -> None:
@@ -140,7 +140,7 @@ def test_chatgpt_import_removes_placeholder_with_zero_width_characters(tmp_path:
                                 "content": {
                                     "content_type": "text",
                                     "parts": [
-                                        f"Retained text\\n{hidden_placeholder}\\nMore text"
+                                        f"Retained text\n{hidden_placeholder}\nMore text"
                                     ],
                                 },
                             }
@@ -155,4 +155,4 @@ def test_chatgpt_import_removes_placeholder_with_zero_width_characters(tmp_path:
 
     result = import_chatgpt(source)
 
-    assert result[0].messages[0].content == "Retained text\\nMore text"
+    assert result[0].messages[0].content == "Retained text\nMore text"
