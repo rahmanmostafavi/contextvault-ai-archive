@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QTextEdit, QWidget
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QApplication,
+    QComboBox,
+    QGroupBox,
+    QLabel,
+    QWidget,
+)
 
 SUPPORTED_LANGUAGES = ("en", "fa", "tr", "fr", "es", "zh", "ja")
 LANGUAGE_NAMES = {
@@ -794,7 +801,8 @@ def apply_translations(root: QWidget, language: str | None = None) -> None:
         if widget.objectName() == "languageSelector":
             continue
         update_text(widget, "windowTitle", "setWindowTitle")
-        update_text(widget, "text", "setText")
+        if isinstance(widget, (QLabel, QAbstractButton, QGroupBox)):
+            update_text(widget, "text", "setText")
         update_text(widget, "placeholderText", "setPlaceholderText")
         update_text(widget, "toolTip", "setToolTip")
         if isinstance(widget, QComboBox):
