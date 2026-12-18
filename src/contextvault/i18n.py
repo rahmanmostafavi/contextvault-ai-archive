@@ -28,6 +28,7 @@ LANGUAGE_NAMES = {
 # deliberately fall back to English rather than displaying blank controls.
 _CATALOGS: dict[str, dict[str, str]] = {
     "fa": {
+        "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?": "این کار همه مکالمات واردشده، دسته‌بندی‌ها، برچسب‌ها و پیوست‌های ذخیره‌شده را برای همیشه از آرشیو محلی حذف می‌کند.\n\nاین عملیات برگشت‌پذیر نیست. ادامه می‌دهید؟",
         "{count} messages": "{count} پیام",
         "{shown} shown · {total} total · {messages} messages": "{shown} نمایش‌داده‌شده · {total} مورد · {messages} پیام",
         "{count} matching messages": "{count} پیام منطبق",
@@ -197,6 +198,7 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "استخراج در حال انجام است",
     },
     "tr": {
+        "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?": "Bu işlem, içe aktarılan tüm konuşmaları, kategorileri, etiketleri ve kayıtlı ekleri yerel arşivden kalıcı olarak siler.\n\nBu işlem geri alınamaz. Devam edilsin mi?",
         "{count} messages": "{count} mesaj",
         "{shown} shown · {total} total · {messages} messages": "{shown} gösterilen · {total} toplam · {messages} mesaj",
         "{count} matching messages": "{count} eşleşen mesaj",
@@ -359,6 +361,7 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "Çıkarma devam ediyor",
     },
     "fr": {
+        "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?": "Cette opération supprime définitivement de l’archive locale toutes les conversations importées, catégories, étiquettes et pièces jointes enregistrées.\n\nCette action est irréversible. Continuer ?",
         "{count} messages": "{count} messages",
         "{shown} shown · {total} total · {messages} messages": "{shown} affichés · {total} au total · {messages} messages",
         "{count} matching messages": "{count} messages correspondants",
@@ -521,6 +524,7 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "Extraction en cours",
     },
     "es": {
+        "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?": "Esto elimina permanentemente del archivo local todas las conversaciones importadas, categorías, etiquetas y adjuntos guardados.\n\nEsta acción no se puede deshacer. ¿Continuar?",
         "{count} messages": "{count} mensajes",
         "{shown} shown · {total} total · {messages} messages": "{shown} mostrados · {total} en total · {messages} mensajes",
         "{count} matching messages": "{count} mensajes coincidentes",
@@ -683,6 +687,7 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "Extracción en curso",
     },
     "zh": {
+        "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?": "此操作将永久删除本地档案中的所有已导入对话、类别、标签和已保存附件。\n\n此操作无法撤销。是否继续？",
         "{count} messages": "{count} 条消息",
         "{shown} shown · {total} total · {messages} messages": "已显示 {shown} 项 · 共 {total} 项 · {messages} 条消息",
         "{count} matching messages": "{count} 条匹配消息",
@@ -845,6 +850,7 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "正在提取",
     },
     "ja": {
+        "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?": "この操作により、インポート済みのすべての会話、カテゴリ、タグ、保存済み添付ファイルがローカルアーカイブから完全に削除されます。\n\nこの操作は取り消せません。続行しますか？",
         "{count} messages": "{count}件のメッセージ",
         "{shown} shown · {total} total · {messages} messages": "{shown}件を表示 · 合計{total}件 · メッセージ{messages}件",
         "{count} matching messages": "一致するメッセージ：{count}件",
