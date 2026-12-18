@@ -17,7 +17,7 @@ from typing import Any
 
 from contextvault.models import Conversation
 
-_SCHEMA_VERSION = 5
+_SCHEMA_VERSION = 6
 
 
 @dataclass(slots=True, frozen=True)
@@ -84,6 +84,30 @@ class AttachmentSummary:
     sha256: str
     mime_type: str
     size_bytes: int
+
+
+@dataclass(slots=True, frozen=True)
+class KnowledgeEntrySummary:
+    entry_id: int
+    kind: str
+    title: str
+    content: str
+    status: str
+    importance: int
+    created_at: str
+    updated_at: str
+    source_count: int
+
+
+@dataclass(slots=True, frozen=True)
+class KnowledgeSourceSummary:
+    source: str
+    external_id: str
+    conversation_title: str
+    message_ordinal: int | None
+    message_role: str | None
+    message_excerpt: str | None
+    status: str
 
 
 class ArchiveStore:
@@ -264,6 +288,46 @@ class ArchiveStore:
                                VALUES (?, ?, ?, ?)""",
                             (row["conversation_id"], row["ordinal"], cleaned, display),
                         )
+
+            current_version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if current_version == 5:
+                connection.executescript(
+                    """
+                    CREATE TABLE knowledge_entries (
+                        id INTEGER PRIMARY KEY,
+                        kind TEXT NOT NULL CHECK(kind IN ('decision', 'task', 'project', 'note', 'idea', 'event')),
+                        title TEXT NOT NULL CHECK(length(trim(title)) > 0),
+                        content TEXT NOT NULL CHECK(length(trim(content)) > 0),
+                        status TEXT NOT NULL DEFAULT 'active'
+                            CHECK(status IN ('active', 'completed', 'archived', 'superseded')),
+                        importance INTEGER NOT NULL DEFAULT 3 CHECK(importance BETWEEN 1 AND 5),
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    CREATE INDEX idx_knowledge_entries_kind_status
+                        ON knowledge_entries(kind, status, updated_at);
+                    CREATE TABLE knowledge_sources (
+                        id INTEGER PRIMARY KEY,
+                        entry_id INTEGER NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+                        conversation_id INTEGER REFERENCES conversations(id) ON DELETE SET NULL,
+                        source TEXT NOT NULL,
+                        external_id TEXT NOT NULL,
+                        conversation_title TEXT NOT NULL,
+                        message_ordinal INTEGER NOT NULL DEFAULT -1 CHECK(message_ordinal >= -1),
+                        message_hash TEXT,
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE(entry_id, source, external_id, message_ordinal)
+                    );
+                    CREATE INDEX idx_knowledge_sources_entry ON knowledge_sources(entry_id);
+                    CREATE INDEX idx_knowledge_sources_conversation
+                        ON knowledge_sources(conversation_id, message_ordinal);
+                    CREATE VIRTUAL TABLE knowledge_search USING fts5(
+                        title, content, kind UNINDEXED, status UNINDEXED,
+                        entry_id UNINDEXED, tokenize='unicode61'
+                    );
+                    PRAGMA user_version = 6;
+                    """
+                )
 
     @staticmethod
     def _json(value: Any) -> str:
@@ -1054,6 +1118,251 @@ class ArchiveStore:
         with self._connection() as connection:
             rows = connection.execute("SELECT t.name, COUNT(ct.conversation_id) AS usage_count FROM tags t LEFT JOIN conversation_tags ct ON ct.tag_id = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE").fetchall()
         return [(row["name"], row["usage_count"]) for row in rows]
+
+    @staticmethod
+    def _validate_knowledge_fields(
+        kind: str, title: str, content: str, status: str, importance: int
+    ) -> tuple[str, str, str, str, int]:
+        allowed_kinds = {"decision", "task", "project", "note", "idea", "event"}
+        allowed_statuses = {"active", "completed", "archived", "superseded"}
+        normalized_kind = kind.strip().lower()
+        normalized_status = status.strip().lower()
+        normalized_title = title.strip()
+        normalized_content = content.strip()
+        if normalized_kind not in allowed_kinds:
+            raise ValueError(f"Unsupported knowledge kind: {kind}")
+        if normalized_status not in allowed_statuses:
+            raise ValueError(f"Unsupported knowledge status: {status}")
+        if not normalized_title:
+            raise ValueError("Knowledge entry title must not be empty.")
+        if not normalized_content:
+            raise ValueError("Knowledge entry content must not be empty.")
+        if isinstance(importance, bool) or not 1 <= importance <= 5:
+            raise ValueError("Knowledge importance must be between 1 and 5.")
+        return normalized_kind, normalized_title, normalized_content, normalized_status, importance
+
+    @staticmethod
+    def _insert_knowledge_source(
+        connection: sqlite3.Connection,
+        entry_id: int,
+        source: str,
+        external_id: str,
+        message_ordinal: int | None,
+    ) -> None:
+        platform = source.strip().lower()
+        conversation_key = external_id.strip()
+        if not platform or not conversation_key:
+            raise ValueError("Knowledge source platform and conversation ID are required.")
+        conversation = connection.execute(
+            "SELECT id, title FROM conversations WHERE source = ? AND external_id = ?",
+            (platform, conversation_key),
+        ).fetchone()
+        if conversation is None:
+            raise ValueError("The referenced conversation does not exist in this archive.")
+        ordinal = -1 if message_ordinal is None else message_ordinal
+        if ordinal < -1:
+            raise ValueError("Message ordinal must be zero or greater.")
+        message_hash = None
+        if ordinal >= 0:
+            message = connection.execute(
+                "SELECT content FROM messages WHERE conversation_id = ? AND ordinal = ?",
+                (conversation["id"], ordinal),
+            ).fetchone()
+            if message is None:
+                raise ValueError("The referenced message does not exist in this conversation.")
+            message_hash = hashlib.sha256(message["content"].encode("utf-8")).hexdigest()
+        connection.execute(
+            """INSERT INTO knowledge_sources
+               (entry_id, conversation_id, source, external_id, conversation_title,
+                message_ordinal, message_hash)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(entry_id, source, external_id, message_ordinal) DO NOTHING""",
+            (entry_id, conversation["id"], platform, conversation_key,
+             conversation["title"], ordinal, message_hash),
+        )
+
+    def create_knowledge_entry(
+        self,
+        kind: str,
+        title: str,
+        content: str,
+        *,
+        status: str = "active",
+        importance: int = 3,
+        sources: Iterable[tuple[str, str, int | None]] = (),
+    ) -> int:
+        """Create a curated knowledge item and optionally attach conversation/message provenance."""
+        kind, title, content, status, importance = self._validate_knowledge_fields(
+            kind, title, content, status, importance
+        )
+        with self._connection() as connection:
+            cursor = connection.execute(
+                """INSERT INTO knowledge_entries(kind, title, content, status, importance)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (kind, title, content, status, importance),
+            )
+            entry_id = int(cursor.lastrowid)
+            connection.execute(
+                """INSERT INTO knowledge_search(rowid, title, content, kind, status, entry_id)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (entry_id, title, content, kind, status, str(entry_id)),
+            )
+            for source, external_id, ordinal in sources:
+                self._insert_knowledge_source(
+                    connection, entry_id, source, external_id, ordinal
+                )
+        return entry_id
+
+    def update_knowledge_entry(
+        self,
+        entry_id: int,
+        *,
+        kind: str | None = None,
+        title: str | None = None,
+        content: str | None = None,
+        status: str | None = None,
+        importance: int | None = None,
+    ) -> None:
+        """Update a knowledge item while keeping its full-text index synchronized."""
+        with self._connection() as connection:
+            current = connection.execute(
+                "SELECT * FROM knowledge_entries WHERE id = ?", (entry_id,)
+            ).fetchone()
+            if current is None:
+                raise KeyError(f"Knowledge entry not found: {entry_id}")
+            values = self._validate_knowledge_fields(
+                kind if kind is not None else current["kind"],
+                title if title is not None else current["title"],
+                content if content is not None else current["content"],
+                status if status is not None else current["status"],
+                importance if importance is not None else current["importance"],
+            )
+            normalized_kind, normalized_title, normalized_content, normalized_status, normalized_importance = values
+            connection.execute(
+                """UPDATE knowledge_entries SET kind = ?, title = ?, content = ?, status = ?,
+                   importance = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?""",
+                (normalized_kind, normalized_title, normalized_content, normalized_status,
+                 normalized_importance, entry_id),
+            )
+            connection.execute("DELETE FROM knowledge_search WHERE rowid = ?", (entry_id,))
+            connection.execute(
+                """INSERT INTO knowledge_search(rowid, title, content, kind, status, entry_id)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (entry_id, normalized_title, normalized_content, normalized_kind,
+                 normalized_status, str(entry_id)),
+            )
+
+    def delete_knowledge_entry(self, entry_id: int) -> bool:
+        """Delete one knowledge item and its provenance links."""
+        with self._connection() as connection:
+            connection.execute("DELETE FROM knowledge_search WHERE rowid = ?", (entry_id,))
+            cursor = connection.execute("DELETE FROM knowledge_entries WHERE id = ?", (entry_id,))
+        return cursor.rowcount > 0
+
+    def link_knowledge_source(
+        self, entry_id: int, source: str, external_id: str,
+        message_ordinal: int | None = None,
+    ) -> None:
+        """Link an existing knowledge item to an imported conversation or exact message."""
+        with self._connection() as connection:
+            if connection.execute(
+                "SELECT 1 FROM knowledge_entries WHERE id = ?", (entry_id,)
+            ).fetchone() is None:
+                raise KeyError(f"Knowledge entry not found: {entry_id}")
+            self._insert_knowledge_source(
+                connection, entry_id, source, external_id, message_ordinal
+            )
+
+    def unlink_knowledge_source(self, entry_id: int, source_id: int) -> bool:
+        with self._connection() as connection:
+            cursor = connection.execute(
+                "DELETE FROM knowledge_sources WHERE id = ? AND entry_id = ?",
+                (source_id, entry_id),
+            )
+        return cursor.rowcount > 0
+
+    def list_knowledge_sources(self, entry_id: int) -> list[KnowledgeSourceSummary]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT ks.source, ks.external_id, ks.conversation_title,
+                          ks.message_ordinal, m.role AS message_role,
+                          m.content AS message_content, ks.message_hash,
+                          ks.conversation_id
+                   FROM knowledge_sources ks
+                   LEFT JOIN messages m ON m.conversation_id = ks.conversation_id
+                       AND m.ordinal = ks.message_ordinal AND ks.message_ordinal >= 0
+                   WHERE ks.entry_id = ? ORDER BY ks.id""",
+                (entry_id,),
+            ).fetchall()
+        results: list[KnowledgeSourceSummary] = []
+        for row in rows:
+            ordinal = row["message_ordinal"]
+            if row["conversation_id"] is None:
+                source_status = "conversation_missing"
+            elif ordinal < 0:
+                source_status = "available"
+            elif row["message_content"] is None:
+                source_status = "message_missing"
+            else:
+                digest = hashlib.sha256(row["message_content"].encode("utf-8")).hexdigest()
+                source_status = "available" if digest == row["message_hash"] else "message_changed"
+            results.append(KnowledgeSourceSummary(
+                source=row["source"], external_id=row["external_id"],
+                conversation_title=row["conversation_title"],
+                message_ordinal=None if ordinal < 0 else ordinal,
+                message_role=row["message_role"],
+                message_excerpt=(row["message_content"][:500] if row["message_content"] is not None else None),
+                status=source_status,
+            ))
+        return results
+
+    def list_knowledge_entries(
+        self, *, query: str | None = None, kind: str | None = None,
+        status: str | None = None, limit: int = 100, offset: int = 0,
+    ) -> list[KnowledgeEntrySummary]:
+        """List or full-text search curated knowledge items."""
+        if not 1 <= limit <= 1000:
+            raise ValueError("Knowledge entry limit must be between 1 and 1000.")
+        if offset < 0:
+            raise ValueError("Knowledge entry offset must be zero or greater.")
+        filters: list[str] = []
+        params: list[Any] = []
+        if query and query.strip():
+            filters.append("knowledge_search MATCH ?")
+            params.append(query.strip())
+        if kind:
+            normalized_kind = kind.strip().lower()
+            if normalized_kind not in {"decision", "task", "project", "note", "idea", "event"}:
+                raise ValueError(f"Unsupported knowledge kind: {kind}")
+            filters.append("k.kind = ?")
+            params.append(normalized_kind)
+        if status:
+            normalized_status = status.strip().lower()
+            if normalized_status not in {"active", "completed", "archived", "superseded"}:
+                raise ValueError(f"Unsupported knowledge status: {status}")
+            filters.append("k.status = ?")
+            params.append(normalized_status)
+        where = "WHERE " + " AND ".join(filters) if filters else ""
+        params.extend((limit, offset))
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT k.id AS entry_id, k.kind, k.title, k.content, k.status,
+                           k.importance, k.created_at, k.updated_at,
+                           COUNT(ks.id) AS source_count
+                    FROM knowledge_entries k
+                    LEFT JOIN knowledge_sources ks ON ks.entry_id = k.id
+                    LEFT JOIN knowledge_search ON CAST(knowledge_search.entry_id AS INTEGER) = k.id
+                    {where}
+                    GROUP BY k.id
+                    ORDER BY k.importance DESC, k.updated_at DESC, k.id DESC
+                    LIMIT ? OFFSET ?""",
+                params,
+            ).fetchall()
+        return [KnowledgeEntrySummary(**dict(row)) for row in rows]
+
+    def get_knowledge_entry(self, entry_id: int) -> KnowledgeEntrySummary | None:
+        entries = self.list_knowledge_entries(limit=1000)
+        return next((entry for entry in entries if entry.entry_id == entry_id), None)
 
     def counts(self) -> tuple[int, int]:
         """Return (conversation_count, message_count)."""
