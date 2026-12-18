@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from contextvault.storage import KnowledgeEntrySummary
 
@@ -26,7 +26,7 @@ def _normalize(value: str) -> str:
         character for character in normalized
         if not unicodedata.category(character).startswith("P")
     )
-    return re.sub(r"\s+", " ", normalized).strip()
+    return re.sub(r"\\s+", " ", normalized).strip()
 
 
 def find_knowledge_relationships(
