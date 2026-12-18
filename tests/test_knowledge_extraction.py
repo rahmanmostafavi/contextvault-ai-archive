@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from contextvault.knowledge_extraction import (
+    _build_message_chunks,
     _parse_candidates,
     build_extraction_prompt,
     extract_knowledge_candidates,
@@ -30,6 +31,19 @@ def _store_with_conversation(path: Path) -> ArchiveStore:
         ]
     )
     return store
+
+
+def test_long_messages_are_split_into_bounded_chunks_with_original_ordinals() -> None:
+    class MessageFixture:
+        role = "user"
+        content = "x" * 25_000
+
+    chunks = _build_message_chunks([MessageFixture()], chunk_size=2)
+
+    assert len(chunks) == 2
+    assert [item["ordinal"] for chunk in chunks for item in chunk] == [0, 0, 0]
+    assert all(len(item["content"]) <= 12_000 for chunk in chunks for item in chunk)
+    assert all(sum(len(item["content"]) for item in chunk) <= 48_000 for chunk in chunks)
 
 
 def test_extraction_prompt_marks_conversation_as_untrusted() -> None:
