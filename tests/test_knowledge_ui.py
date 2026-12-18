@@ -4,8 +4,8 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from contextvault.knowledge_ui import KnowledgeEntryEditor, KnowledgeManagerDialog
 from contextvault.i18n import set_current_language
+from contextvault.knowledge_ui import KnowledgeEntryEditor, KnowledgeManagerDialog
 from contextvault.models import Conversation, Message
 from contextvault.storage import ArchiveStore
 
