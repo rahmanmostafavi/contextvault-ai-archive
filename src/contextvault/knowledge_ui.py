@@ -395,9 +395,14 @@ class KnowledgeManagerDialog(QDialog):
             return
         source, external_id = self.source_conversation
         saved = 0
-        for candidate in review.selected_candidates:
-            save_knowledge_candidate(self.store, source, external_id, candidate)
-            saved += 1
+        try:
+            for candidate in review.selected_candidates:
+                save_knowledge_candidate(self.store, source, external_id, candidate)
+                saved += 1
+        except (ValueError, KeyError, sqlite3.Error) as exc:
+            QMessageBox.warning(self, "Could not save knowledge", str(exc))
+            self.refresh_entries()
+            return
         self.refresh_entries()
         QMessageBox.information(
             self, "Knowledge saved", f"Saved {saved} approved knowledge item(s)."
