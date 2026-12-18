@@ -1344,7 +1344,9 @@ class ArchiveStore:
         filters: list[str] = []
         params: list[Any] = []
         if query and query.strip():
-            filters.append("knowledge_search MATCH ?")
+            filters.append(
+                "k.id IN (SELECT rowid FROM knowledge_search WHERE knowledge_search MATCH ?)"
+            )
             params.append(query.strip())
         if kind:
             normalized_kind = kind.strip().lower()
@@ -1367,7 +1369,6 @@ class ArchiveStore:
                            COUNT(ks.id) AS source_count
                     FROM knowledge_entries k
                     LEFT JOIN knowledge_sources ks ON ks.entry_id = k.id
-                    LEFT JOIN knowledge_search ON CAST(knowledge_search.entry_id AS INTEGER) = k.id
                     {where}
                     GROUP BY k.id
                     ORDER BY k.importance DESC, k.updated_at DESC, k.id DESC
