@@ -1,5 +1,5 @@
-import json
 from pathlib import Path
+import json
 
 
 UNSUPPORTED_PLACEHOLDER = "This block is not supported on your current device yet."
