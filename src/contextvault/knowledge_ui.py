@@ -51,7 +51,7 @@ class KnowledgeExtractionWorker(QThread):
                 self.database, self.source, self.external_id
             )
             self.completed.emit(candidates)
-        except (ImportError, OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        except (ImportError, OSError, ValueError, TypeError, RuntimeError, sqlite3.Error) as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
