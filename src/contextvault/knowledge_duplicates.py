@@ -1,4 +1,4 @@
-"""Deterministic, review-only duplicate and possible-conflict detection."""
+""""Deterministic, review-only duplicate and possible-conflict detection."""
 
 from __future__ import annotations
 
@@ -66,3 +66,4 @@ def find_knowledge_relationships(
                     )
                 )
     return relationships
+"
