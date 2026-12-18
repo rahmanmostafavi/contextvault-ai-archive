@@ -680,7 +680,7 @@ class ContextVaultWindow(QMainWindow):
             self,
             translate("Import AI conversation archive"),
             str(Path.home()),
-            "JSON archives (*.json);;All files (*)",
+            translate("JSON archives (*.json);;All files (*)"),
         )
         if not filename:
             return

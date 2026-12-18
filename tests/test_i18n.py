@@ -18,8 +18,21 @@ def _application() -> QApplication:
 
 def test_all_supported_languages_have_names_and_safe_fallback() -> None:
     assert set(LANGUAGE_NAMES) == set(SUPPORTED_LANGUAGES)
+    required_keys = (
+        "Import archive",
+        "ContextVault — AI Conversation Archive",
+        "ContextVault — Archive answer",
+        "Ask questions using local semantic retrieval and Ollama",
+        "Curate and search decisions, tasks, projects, notes, ideas, and events",
+        "Review the suggestions. Nothing is saved until you select items and confirm.",
+        "JSON archives (*.json);;All files (*)",
+    )
     for language in SUPPORTED_LANGUAGES:
-        assert translate("Import archive", language)
+        for key in required_keys:
+            translated = translate(key, language)
+            assert translated
+            if language != "en":
+                assert translated != key
         assert translate("A not-yet-translated source string", language) == (
             "A not-yet-translated source string"
         )
