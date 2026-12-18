@@ -49,12 +49,12 @@ def test_knowledge_review_requires_explicit_selection_before_acceptance() -> Non
     application.processEvents()
 
 
-def _knowledge_entry(entry_id: int, title: str) -> KnowledgeEntrySummary:
+def _knowledge_entry(entry_id: int, title: str, content: str) -> KnowledgeEntrySummary:
     return KnowledgeEntrySummary(
         entry_id=entry_id,
         kind="decision",
         title=title,
-        content="Keep data local.",
+        content=content,
         status="active",
         importance=3,
         created_at="2026-01-01",
@@ -66,7 +66,11 @@ def _knowledge_entry(entry_id: int, title: str) -> KnowledgeEntrySummary:
 def test_relationship_dialog_displays_review_suggestions_without_mutation() -> None:
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     application = QApplication.instance() or QApplication([])
-    entries = [_knowledge_entry(1, "Local storage"), _knowledge_entry(2, "Local storage")]
+    entries = [
+        _knowledge_entry(1, "Local storage", "Keep data local."),
+        _knowledge_entry(2, "Local storage", "Encrypt local backups."),
+    ]
+    original_contents = [entry.content for entry in entries]
     relationships = [
         KnowledgeRelationship(
             first_entry_id=1,
@@ -81,7 +85,8 @@ def test_relationship_dialog_displays_review_suggestions_without_mutation() -> N
     assert dialog.relationship_list.count() == 1
     assert "Local storage" in dialog.relationship_list.item(0).text()
     assert "human review required" in dialog.details.toPlainText()
-    assert entries[0].content == entries[1].content
+    assert [entry.content for entry in entries] == original_contents
+    assert entries[0].content != entries[1].content
 
     dialog.close()
     application.processEvents()
