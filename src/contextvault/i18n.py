@@ -28,6 +28,8 @@ LANGUAGE_NAMES = {
 # deliberately fall back to English rather than displaying blank controls.
 _CATALOGS: dict[str, dict[str, str]] = {
     "fa": {
+        "Saved {count} approved knowledge item(s).": "تعداد {count} مورد دانش تأییدشده ذخیره شد.",
+        "Delete this knowledge item and its source links? This cannot be undone.": "این مورد دانش و پیوندهای منبع آن حذف شود؟ این عملیات برگشت‌پذیر نیست.",
         "Archive Q&A completed": "پرسش‌وپاسخ آرشیو تکمیل شد",
         "Archive Q&A failed": "پرسش‌وپاسخ آرشیو ناموفق بود",
         "Check that the semantic extra is installed and local Ollama is running.": "بررسی کنید افزونه معنایی نصب و Ollama محلی در حال اجرا باشد.",
@@ -185,6 +187,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "استخراج در حال انجام است",
     },
     "tr": {
+        "Saved {count} approved knowledge item(s).": "{count} onaylanmış bilgi öğesi kaydedildi.",
+        "Delete this knowledge item and its source links? This cannot be undone.": "Bu bilgi öğesi ve kaynak bağlantıları silinsin mi? Bu işlem geri alınamaz.",
         "Archive Q&A completed": "Arşiv soru-cevap işlemi tamamlandı",
         "Archive Q&A failed": "Arşiv soru-cevap işlemi başarısız",
         "Check that the semantic extra is installed and local Ollama is running.": "Semantic eklentisinin kurulu ve yerel Ollama'nın çalışır durumda olduğunu kontrol edin.",
@@ -335,6 +339,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "Çıkarma devam ediyor",
     },
     "fr": {
+        "Saved {count} approved knowledge item(s).": "{count} élément(s) de connaissance approuvé(s) enregistré(s).",
+        "Delete this knowledge item and its source links? This cannot be undone.": "Supprimer cet élément de connaissance et ses liens sources ? Cette action est irréversible.",
         "Archive Q&A completed": "Questions-réponses sur l’archive terminées",
         "Archive Q&A failed": "Échec des questions-réponses sur l’archive",
         "Check that the semantic extra is installed and local Ollama is running.": "Vérifiez que l’extension sémantique est installée et qu’Ollama local est actif.",
@@ -485,6 +491,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "Extraction en cours",
     },
     "es": {
+        "Saved {count} approved knowledge item(s).": "Se guardaron {count} elemento(s) de conocimiento aprobado(s).",
+        "Delete this knowledge item and its source links? This cannot be undone.": "¿Eliminar este elemento de conocimiento y sus vínculos de origen? Esta acción no se puede deshacer.",
         "Archive Q&A completed": "Preguntas y respuestas del archivo completadas",
         "Archive Q&A failed": "Error en las preguntas y respuestas del archivo",
         "Check that the semantic extra is installed and local Ollama is running.": "Comprueba que el complemento semántico esté instalado y que Ollama local esté en ejecución.",
@@ -635,6 +643,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "Extracción en curso",
     },
     "zh": {
+        "Saved {count} approved knowledge item(s).": "已保存 {count} 条已批准的知识条目。",
+        "Delete this knowledge item and its source links? This cannot be undone.": "确定删除此知识条目及其来源链接吗？此操作无法撤销。",
         "Archive Q&A completed": "档案问答已完成",
         "Archive Q&A failed": "档案问答失败",
         "Check that the semantic extra is installed and local Ollama is running.": "请检查是否已安装语义扩展，并确认本地 Ollama 正在运行。",
@@ -785,6 +795,8 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "正在提取",
     },
     "ja": {
+        "Saved {count} approved knowledge item(s).": "承認済みナレッジ項目を{count}件保存しました。",
+        "Delete this knowledge item and its source links? This cannot be undone.": "このナレッジ項目とソースリンクを削除しますか？この操作は取り消せません。",
         "Archive Q&A completed": "アーカイブへの質問が完了しました",
         "Archive Q&A failed": "アーカイブへの質問に失敗しました",
         "Check that the semantic extra is installed and local Ollama is running.": "semantic追加機能がインストールされ、ローカルOllamaが起動していることを確認してください。",
