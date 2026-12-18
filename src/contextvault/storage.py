@@ -606,6 +606,9 @@ class ArchiveStore:
                 "message_search",
                 "attachment_blobs",
                 "message_attachments",
+                "knowledge_entries",
+                "knowledge_sources",
+                "knowledge_search",
             }
             tables = {
                 row[0] for row in connection.execute(
@@ -943,6 +946,18 @@ class ArchiveStore:
                 issues.append(f"Orphaned full-text index entries: {orphaned_index_rows}")
             if missing_index_rows:
                 issues.append(f"Messages missing from full-text index: {missing_index_rows}")
+
+            knowledge_count = connection.execute(
+                "SELECT COUNT(*) FROM knowledge_entries"
+            ).fetchone()[0]
+            indexed_knowledge_count = connection.execute(
+                "SELECT COUNT(*) FROM knowledge_search"
+            ).fetchone()[0]
+            if knowledge_count != indexed_knowledge_count:
+                issues.append(
+                    f"Knowledge full-text index mismatch: {indexed_knowledge_count} indexed "
+                    f"for {knowledge_count} entries"
+                )
 
             blob_rows = connection.execute(
                 "SELECT sha256, size_bytes, content FROM attachment_blobs"
@@ -1361,8 +1376,17 @@ class ArchiveStore:
         return [KnowledgeEntrySummary(**dict(row)) for row in rows]
 
     def get_knowledge_entry(self, entry_id: int) -> KnowledgeEntrySummary | None:
-        entries = self.list_knowledge_entries(limit=1000)
-        return next((entry for entry in entries if entry.entry_id == entry_id), None)
+        with self._connection() as connection:
+            row = connection.execute(
+                """SELECT k.id AS entry_id, k.kind, k.title, k.content, k.status,
+                          k.importance, k.created_at, k.updated_at,
+                          COUNT(ks.id) AS source_count
+                   FROM knowledge_entries k
+                   LEFT JOIN knowledge_sources ks ON ks.entry_id = k.id
+                   WHERE k.id = ? GROUP BY k.id""",
+                (entry_id,),
+            ).fetchone()
+        return KnowledgeEntrySummary(**dict(row)) if row is not None else None
 
     def counts(self) -> tuple[int, int]:
         """Return (conversation_count, message_count)."""
