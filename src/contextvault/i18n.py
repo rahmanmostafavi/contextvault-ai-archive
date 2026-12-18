@@ -761,11 +761,15 @@ def apply_translations(root: QWidget, language: str | None = None) -> None:
             return
         property_name = f"contextvault_source_{getter}"
         source = widget.property(property_name)
-        if source is None:
-            source = read()
+        last_translation = widget.property(f"contextvault_last_{getter}")
+        current = read()
+        if source is None or current != last_translation:
+            source = current
             widget.setProperty(property_name, source)
         if isinstance(source, str) and source:
-            write(translate(source, selected))
+            translated = translate(source, selected)
+            write(translated)
+            widget.setProperty(f"contextvault_last_{getter}", translated)
 
     update_text(root, "windowTitle", "setWindowTitle")
     for widget in root.findChildren(QWidget):
