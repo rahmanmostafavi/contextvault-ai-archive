@@ -31,6 +31,7 @@ def test_widget_translation_is_reversible_and_persian_sets_rtl() -> None:
     layout = QVBoxLayout(root)
     label = QLabel("Import archive")
     search = QLineEdit()
+    search.setText("Search")
     search.setPlaceholderText("Search all messages…")
     values = QComboBox()
     values.addItem("Decision", "decision")
@@ -45,6 +46,7 @@ def test_widget_translation_is_reversible_and_persian_sets_rtl() -> None:
     apply_translations(root, "fa")
     assert label.text() == "درون‌ریزی آرشیو"
     assert search.placeholderText() == "جست‌وجو در همه پیام‌ها…"
+    assert search.text() == "Search"
     assert values.currentText() == "تصمیم"
     assert values.currentData() == "decision"
     assert selector.currentText() == "English"
