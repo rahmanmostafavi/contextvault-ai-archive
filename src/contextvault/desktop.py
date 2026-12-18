@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QAction, QDesktopServices, QFont
+from PySide6.QtGui import QAction, QDesktopServices, QFont, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -60,6 +60,24 @@ def _render_message_paragraph(paragraph: str) -> str:
         f'<p dir="{direction}" style="text-align:{alignment};'
         f'unicode-bidi:plaintext">{escaped}</p>'
     )
+
+
+def _apply_message_block_directions(document) -> None:
+    """Set real Qt paragraph direction because QTextBrowser normalizes HTML dir attributes."""
+    block = document.begin()
+    while block.isValid():
+        paragraph = block.text()
+        first_strong = next((char for char in paragraph if char.isalpha()), "")
+        rtl = bool(first_strong and "\u0590" <= first_strong <= "\u08ff")
+        block_format = block.blockFormat()
+        block_format.setLayoutDirection(
+            Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight
+        )
+        block_format.setAlignment(
+            Qt.AlignmentFlag.AlignRight if rtl else Qt.AlignmentFlag.AlignLeft
+        )
+        QTextCursor(block).setBlockFormat(block_format)
+        block = block.next()
 
 
 class ImportWorker(QThread):
@@ -857,6 +875,7 @@ class ContextVaultWindow(QMainWindow):
             + "".join(blocks)
             + "</body></html>"
         )
+        _apply_message_block_directions(self.message_view.document())
         self.attachment_list.clear()
         attachments = self.store.list_attachments(source, external_id)
         for attachment in attachments:

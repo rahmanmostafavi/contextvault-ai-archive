@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from contextvault.desktop import ContextVaultWindow, _render_message_paragraph
@@ -99,10 +100,23 @@ def test_mixed_persian_english_message_keeps_rtl_rendering_when_ui_language_chan
     assert 'dir="rtl"' in paragraph_html
     assert "unicode-bidi:plaintext" in paragraph_html
     assert mixed_text in window.message_view.toPlainText()
+    matching_blocks = []
+    block = window.message_view.document().begin()
+    while block.isValid():
+        if mixed_text in block.text():
+            matching_blocks.append(block)
+        block = block.next()
+    assert len(matching_blocks) == 1
+    assert matching_blocks[0].blockFormat().layoutDirection() == Qt.LayoutDirection.RightToLeft
+    assert matching_blocks[0].blockFormat().alignment() == Qt.AlignmentFlag.AlignRight
 
     window.language_selector.setCurrentIndex(window.language_selector.findData("fa"))
     assert mixed_text in window.message_view.toPlainText()
-    assert 'dir="rtl"' in _render_message_paragraph(mixed_text)
+    block = window.message_view.document().begin()
+    while block.isValid() and mixed_text not in block.text():
+        block = block.next()
+    assert block.isValid()
+    assert block.blockFormat().layoutDirection() == Qt.LayoutDirection.RightToLeft
 
     window.language_selector.setCurrentIndex(window.language_selector.findData("en"))
     window.close()
