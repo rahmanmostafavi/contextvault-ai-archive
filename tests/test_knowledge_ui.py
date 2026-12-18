@@ -1,9 +1,11 @@
 import os
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QPushButton
 
-from contextvault.knowledge_ui import KnowledgeManagerDialog
+from contextvault.i18n import set_current_language
+from contextvault.knowledge_ui import KnowledgeEntryEditor, KnowledgeManagerDialog
 from contextvault.models import Conversation, Message
 from contextvault.storage import ArchiveStore
 
@@ -56,4 +58,30 @@ def test_knowledge_manager_searches_entries_and_links_selected_conversation(
     assert dialog.entry_list.count() == 0
 
     dialog.close()
+    application.processEvents()
+
+
+def test_knowledge_dialogs_follow_persisted_language_and_rtl(tmp_path: Path) -> None:
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    application = QApplication.instance() or QApplication([])
+    set_current_language("fa")
+    dialog = KnowledgeManagerDialog(ArchiveStore(tmp_path / "knowledge-fa.sqlite3"))
+
+    assert dialog.windowTitle() == "ContextVault — دانش شخصی"
+    assert dialog.add_button.text() == "افزودن"
+    assert dialog.search_input.placeholderText() == "جست‌وجو در دانش شخصی…"
+    assert application.layoutDirection().name == "RightToLeft"
+
+    editor = KnowledgeEntryEditor(dialog)
+    assert editor.windowTitle() == "افزودن مورد دانش"
+    assert editor.kind_input.currentText() == "تصمیم"
+    assert any(
+        button.text() == "ذخیره"
+        for button in editor.findChildren(QPushButton)
+    )
+
+    editor.close()
+    dialog.close()
+    set_current_language("en")
+    application.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
     application.processEvents()

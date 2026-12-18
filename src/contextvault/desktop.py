@@ -40,6 +40,7 @@ from contextvault.i18n import (
     apply_translations,
     current_language,
     set_current_language,
+    translate,
 )
 from contextvault.importers import import_archive
 from contextvault.knowledge_ui import KnowledgeManagerDialog
@@ -68,7 +69,7 @@ class ImportWorker(QThread):
             conversation_count, message_count = store.counts()
             self.completed.emit(
                 summary.added, summary.updated, summary.unchanged, conversation_count,
-                f"{message_count} messages",
+                translate("{count} messages").format(count=message_count),
             )
         except (OSError, ValueError, TypeError, sqlite3.Error, RuntimeError) as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
@@ -335,7 +336,7 @@ class ContextVaultWindow(QMainWindow):
 
     def show_archive_answer(self, answer: str) -> None:
         dialog = QDialog(self)
-        dialog.setWindowTitle("ContextVault — Archive answer")
+        dialog.setWindowTitle(translate("ContextVault — Archive answer"))
         dialog.resize(760, 560)
         layout = QVBoxLayout(dialog)
         answer_view = QTextBrowser(dialog)
@@ -345,16 +346,16 @@ class ContextVaultWindow(QMainWindow):
         close_button.clicked.connect(dialog.accept)
         layout.addWidget(close_button)
         dialog.exec()
-        self.statusBar().showMessage("Archive Q&A completed", 5000)
+        self.statusBar().showMessage(translate("Archive Q&A completed"), 5000)
 
     def show_archive_ask_error(self, error: str) -> None:
         QMessageBox.warning(
             self,
-            "Archive Q&A failed",
+            translate("Archive Q&A failed"),
             f"Could not answer from the archive.\n\n{error}\n\n"
-            "Check that the semantic extra is installed and local Ollama is running.",
+            + translate("Check that the semantic extra is installed and local Ollama is running."),
         )
-        self.statusBar().showMessage("Archive Q&A failed", 5000)
+        self.statusBar().showMessage(translate("Archive Q&A failed"), 5000)
 
     def _archive_ask_finished(self) -> None:
         self.ask_action.setEnabled(True)
@@ -407,7 +408,7 @@ class ContextVaultWindow(QMainWindow):
         for summary in summaries:
             item = QListWidgetItem(
                 f"{summary.title}\n{summary.source.upper()}  ·  "
-                f"{summary.message_count} messages"
+                + translate("{count} messages").format(count=summary.message_count)
             )
             item.setData(
                 Qt.ItemDataRole.UserRole, (summary.source, summary.external_id)
@@ -416,8 +417,11 @@ class ContextVaultWindow(QMainWindow):
 
     def _update_archive_count(self, total_conversations: int, total_messages: int) -> None:
         self.archive_count.setText(
-            f"{self.conversation_list.count():,} shown  ·  {total_conversations:,} total  ·  "
-            f"{total_messages:,} messages"
+            translate("{shown} shown · {total} total · {messages} messages").format(
+                shown=f"{self.conversation_list.count():,}",
+                total=f"{total_conversations:,}",
+                messages=f"{total_messages:,}",
+            )
         )
 
     def refresh_conversations(self) -> None:
@@ -485,13 +489,16 @@ class ContextVaultWindow(QMainWindow):
             return
         summary, _messages = found
         tags = self.store.get_tags(self.current_database_id)
-        details = [summary.source.upper(), f"{summary.message_count} messages"]
+        details = [
+            summary.source.upper(),
+            translate("{count} messages").format(count=summary.message_count),
+        ]
         if summary.created_at:
             details.append(summary.created_at)
         if summary.category:
-            details.append(f"Category: {summary.category}")
+            details.append(translate("Category: {category}").format(category=summary.category))
         if tags:
-            details.append("Tags: " + ", ".join(tags))
+            details.append(translate("Tags: ") + ", ".join(tags))
         self.conversation_meta.setText("  ·  ".join(details))
 
     def edit_category(self) -> None:
@@ -533,23 +540,23 @@ class ContextVaultWindow(QMainWindow):
     def attach_file(self) -> None:
         if self.current_selection is None:
             QMessageBox.information(
-                self, "No conversation selected", "Select a conversation first."
+                self, translate("No conversation selected"), translate("Select a conversation first.")
             )
             return
         found = self.store.get_conversation_by_external_id(*self.current_selection)
         if found is None:
             QMessageBox.warning(
-                self, "Conversation unavailable", "Refresh the archive and try again."
+                self, translate("Conversation unavailable"), translate("Refresh the archive and try again.")
             )
             return
         summary, messages = found
         if not messages:
             QMessageBox.information(
-                self, "No messages", "This conversation has no messages to attach a file to."
+                self, translate("No messages"), translate("This conversation has no messages to attach a file to.")
             )
             return
         filename, _ = QFileDialog.getOpenFileName(
-            self, "Add file to selected conversation", str(Path.home()), "All files (*)"
+            self, translate("Add file to selected conversation"), str(Path.home()), translate("All files (*)")
         )
         if not filename:
             return
@@ -563,7 +570,7 @@ class ContextVaultWindow(QMainWindow):
                 for item in references
             ]
             selected, accepted = QInputDialog.getItem(
-                self, "Link file to reference", "Select the exact export reference:",
+                self, translate("Link file to reference"), translate("Select the exact export reference:"),
                 options, 0, False,
             )
             if not accepted:
@@ -574,7 +581,7 @@ class ContextVaultWindow(QMainWindow):
         else:
             ordinal, accepted = QInputDialog.getInt(
                 self,
-                "Choose message",
+                translate("Choose message"),
                 f"Zero-based message position (0–{len(messages) - 1}):",
                 value=0,
                 minValue=0,
@@ -593,24 +600,26 @@ class ContextVaultWindow(QMainWindow):
                     Path(filename), summary.source, summary.external_id, ordinal
                 )
         except (OSError, ValueError, sqlite3.Error) as exc:
-            QMessageBox.warning(self, "Could not store attachment", str(exc))
+            QMessageBox.warning(self, translate("Could not store attachment"), str(exc))
             return
         if not added:
             QMessageBox.information(
-                self, "Duplicate file", "This file is already attached to that message."
+                self, translate("Duplicate file"), translate("This file is already attached to that message.")
             )
         else:
-            self.statusBar().showMessage(f"Stored attachment: {Path(filename).name}")
+            self.statusBar().showMessage(
+                translate("Stored attachment: {filename}").format(filename=Path(filename).name)
+            )
         self.open_selected_item(self.conversation_list.currentItem(), None)
 
     def export_selected_attachments(self) -> None:
         if self.current_selection is None:
             QMessageBox.information(
-                self, "No conversation selected", "Select a conversation first."
+                self, translate("No conversation selected"), translate("Select a conversation first.")
             )
             return
         folder = QFileDialog.getExistingDirectory(
-            self, "Choose attachment export folder", str(Path.home())
+            self, translate("Choose attachment export folder"), str(Path.home())
         )
         if not folder:
             return
@@ -621,26 +630,30 @@ class ContextVaultWindow(QMainWindow):
                 external_id=self.current_selection[1],
             )
         except (OSError, sqlite3.Error) as exc:
-            QMessageBox.warning(self, "Attachment export failed", str(exc))
+            QMessageBox.warning(self, translate("Attachment export failed"), str(exc))
             return
         if not files:
             QMessageBox.information(
-                self, "No stored files", "This conversation has no stored binary attachments."
+                self, translate("No stored files"), translate("This conversation has no stored binary attachments.")
             )
             return
-        self.statusBar().showMessage(f"Exported {len(files)} unique file(s) to {folder}")
+        self.statusBar().showMessage(
+            translate("Exported {count} unique file(s) to {folder}").format(
+                count=len(files), folder=folder
+            )
+        )
 
     def clear_archive(self) -> None:
         """Ask for explicit confirmation before deleting the local archive contents."""
         if self.import_worker is not None and self.import_worker.isRunning():
-            QMessageBox.warning(self, "Import in progress", "Wait for the current import to finish before clearing the archive.")
+            QMessageBox.warning(self, translate("Import in progress"), translate("Wait for the current import to finish before clearing the archive."))
             return
         if self.ask_worker is not None and self.ask_worker.isRunning():
-            QMessageBox.warning(self, "Archive Q&A in progress", "Wait for the archive question to finish before clearing the archive.")
+            QMessageBox.warning(self, translate("Archive Q&A in progress"), translate("Wait for the archive question to finish before clearing the archive."))
             return
         confirmation = QMessageBox.question(
-            self, "Clear local archive",
-            "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?",
+            self, translate("Clear local archive"),
+            translate("This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -649,7 +662,7 @@ class ContextVaultWindow(QMainWindow):
         try:
             self.store.clear_archive()
         except (OSError, sqlite3.Error, RuntimeError) as exc:
-            QMessageBox.critical(self, "Archive clear failed", str(exc))
+            QMessageBox.critical(self, translate("Archive clear failed"), str(exc))
             return
         self.current_selection = None
         self.current_database_id = None
@@ -658,14 +671,14 @@ class ContextVaultWindow(QMainWindow):
         self.conversation_meta.setText("Archive cleared.")
         self.message_view.clear()
         self.refresh_conversations()
-        QMessageBox.information(self, "Archive cleared", "The local archive has been cleared.")
+        QMessageBox.information(self, translate("Archive cleared"), translate("The local archive has been cleared."))
 
     def import_archive(self) -> None:
         if self.import_worker is not None and self.import_worker.isRunning():
             return
         filename, _ = QFileDialog.getOpenFileName(
             self,
-            "Import AI conversation archive",
+            translate("Import AI conversation archive"),
             str(Path.home()),
             "JSON archives (*.json);;All files (*)",
         )
@@ -685,14 +698,14 @@ class ContextVaultWindow(QMainWindow):
         self.refresh_conversations()
         QMessageBox.information(
             self,
-            "Import complete",
+            translate("Import complete"),
             f"New: {added:,}  ·  Updated: {updated:,}  ·  Unchanged: {unchanged:,}\n"
             f"Archive now contains {total:,} conversations and {message_summary}.",
         )
 
     def _import_failed(self, error: str) -> None:
-        QMessageBox.critical(self, "Import failed", error)
-        self.statusBar().showMessage("Import failed.")
+        QMessageBox.critical(self, translate("Import failed"), error)
+        self.statusBar().showMessage(translate("Import failed."))
 
     def _import_thread_finished(self) -> None:
         self.import_button.setEnabled(True)
@@ -706,7 +719,7 @@ class ContextVaultWindow(QMainWindow):
         try:
             results = self.store.search(query, limit=200)
         except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
-            QMessageBox.warning(self, "Search error", str(exc))
+            QMessageBox.warning(self, translate("Search error"), str(exc))
             return
         self.load_more_button.setVisible(False)
         self.conversation_list.clear()
@@ -720,8 +733,12 @@ class ContextVaultWindow(QMainWindow):
                 (result.source, result.conversation_id),
             )
             self.conversation_list.addItem(item)
-        self.results_label.setText(f"Search results · {len(results)} matches")
-        self.statusBar().showMessage(f"{len(results)} matching messages")
+        self.results_label.setText(
+            translate("Search results · {count} matches").format(count=len(results))
+        )
+        self.statusBar().showMessage(
+            translate("{count} matching messages").format(count=len(results))
+        )
 
     def search_archive_semantic(self) -> None:
         query = self.search_input.text().strip()
@@ -734,12 +751,12 @@ class ContextVaultWindow(QMainWindow):
             results = semantic_search(self.database, query, limit=200)
         except ImportError:
             QMessageBox.warning(
-                self, "Semantic search unavailable",
-                "Install the optional dependencies with: uv sync --extra desktop --extra semantic",
+                self, translate("Semantic search unavailable"),
+                translate("Install the optional dependencies with: uv sync --extra desktop --extra semantic"),
             )
             return
         except (OSError, ValueError, TypeError, RuntimeError, sqlite3.Error) as exc:
-            QMessageBox.warning(self, "Semantic search error", str(exc))
+            QMessageBox.warning(self, translate("Semantic search error"), str(exc))
             return
         self.load_more_button.setVisible(False)
         self.conversation_list.clear()
@@ -750,8 +767,12 @@ class ContextVaultWindow(QMainWindow):
             )
             item.setData(Qt.ItemDataRole.UserRole, (result.source, result.conversation_id))
             self.conversation_list.addItem(item)
-        self.results_label.setText(f"Semantic results · {len(results)} matches")
-        self.statusBar().showMessage(f"{len(results)} semantically related messages")
+        self.results_label.setText(
+            translate("Semantic results · {count} matches").format(count=len(results))
+        )
+        self.statusBar().showMessage(
+            translate("{count} semantically related messages").format(count=len(results))
+        )
 
     def open_selected_item(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
         if current is None:
@@ -763,10 +784,10 @@ class ContextVaultWindow(QMainWindow):
         try:
             found = self.store.get_conversation_by_external_id(source, external_id)
         except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
-            QMessageBox.warning(self, "Could not open conversation", str(exc))
+            QMessageBox.warning(self, translate("Could not open conversation"), str(exc))
             return
         if found is None:
-            self.statusBar().showMessage("Conversation no longer exists in the archive.")
+            self.statusBar().showMessage(translate("Conversation no longer exists in the archive."))
             return
         summary, messages = found
         self.current_selection = (source, external_id)
@@ -845,7 +866,7 @@ class ContextVaultWindow(QMainWindow):
         item = self.attachment_list.currentItem()
         if item is None:
             QMessageBox.information(
-                self, "No attachment selected", "Select a stored attachment first."
+                self, translate("No attachment selected"), translate("Select a stored attachment first.")
             )
             return
         attachment = item.data(Qt.ItemDataRole.UserRole)
@@ -859,42 +880,42 @@ class ContextVaultWindow(QMainWindow):
                 target.write_bytes(content)
             if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))):
                 QMessageBox.warning(
-                    self, "Could not open attachment",
-                    "Windows could not find an application associated with this file type. "
-                    "Use Export files to save it to a chosen folder.",
+                    self, translate("Could not open attachment"),
+                    translate("Windows could not find an application associated with this file type. ")
+                    + translate("Use Export files to save it to a chosen folder."),
                 )
                 return
             self.statusBar().showMessage(f"Opened attachment: {attachment.original_name}")
         except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
-            QMessageBox.warning(self, "Attachment open failed", str(exc))
+            QMessageBox.warning(self, translate("Attachment open failed"), str(exc))
 
     def export_selected(self) -> None:
         conversation = self.current_conversation
         if conversation is None:
-            QMessageBox.information(self, "Nothing selected", "Select a conversation first.")
+            QMessageBox.information(self, "Nothing selected", translate("Select a conversation first."))
             return
         choice = QMessageBox(self)
-        choice.setWindowTitle("Export conversation")
-        choice.setText("Choose an export format.")
-        markdown_button = choice.addButton("Markdown", QMessageBox.ButtonRole.AcceptRole)
-        html_button = choice.addButton("HTML", QMessageBox.ButtonRole.AcceptRole)
-        json_button = choice.addButton("JSON", QMessageBox.ButtonRole.AcceptRole)
+        choice.setWindowTitle(translate("Export conversation"))
+        choice.setText(translate("Choose an export format."))
+        markdown_button = choice.addButton(translate("Markdown"), QMessageBox.ButtonRole.AcceptRole)
+        html_button = choice.addButton(translate("HTML"), QMessageBox.ButtonRole.AcceptRole)
+        json_button = choice.addButton(translate("JSON"), QMessageBox.ButtonRole.AcceptRole)
         choice.addButton(QMessageBox.StandardButton.Cancel)
         choice.exec()
         clicked = choice.clickedButton()
         if clicked is markdown_button:
-            folder = QFileDialog.getExistingDirectory(self, "Choose Markdown export folder")
+            folder = QFileDialog.getExistingDirectory(self, translate("Choose Markdown export folder"))
             if folder:
                 export_markdown([conversation], Path(folder))
                 self.statusBar().showMessage(f"Markdown exported to {folder}")
         elif clicked is html_button:
-            folder = QFileDialog.getExistingDirectory(self, "Choose HTML export folder")
+            folder = QFileDialog.getExistingDirectory(self, translate("Choose HTML export folder"))
             if folder:
                 export_html([conversation], Path(folder))
                 self.statusBar().showMessage(f"HTML exported to {folder}")
         elif clicked is json_button:
             filename, _ = QFileDialog.getSaveFileName(
-                self, "Save JSON archive", f"{conversation.title}.json", "JSON (*.json)"
+                self, translate("Save JSON archive"), f"{conversation.title}.json", translate("JSON (*.json)")
             )
             if filename:
                 export_json([conversation], Path(filename))
