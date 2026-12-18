@@ -408,7 +408,7 @@ class ContextVaultWindow(QMainWindow):
         for summary in summaries:
             item = QListWidgetItem(
                 f"{summary.title}\n{summary.source.upper()}  ·  "
-                f"{summary.message_count} messages"
+                translate("{count} messages").format(count=summary.message_count)
             )
             item.setData(
                 Qt.ItemDataRole.UserRole, (summary.source, summary.external_id)
@@ -417,8 +417,11 @@ class ContextVaultWindow(QMainWindow):
 
     def _update_archive_count(self, total_conversations: int, total_messages: int) -> None:
         self.archive_count.setText(
-            f"{self.conversation_list.count():,} shown  ·  {total_conversations:,} total  ·  "
-            f"{total_messages:,} messages"
+            translate("{shown} shown · {total} total · {messages} messages").format(
+                shown=f"{self.conversation_list.count():,}",
+                total=f"{total_conversations:,}",
+                messages=f"{total_messages:,}",
+            )
         )
 
     def refresh_conversations(self) -> None:
@@ -490,7 +493,7 @@ class ContextVaultWindow(QMainWindow):
         if summary.created_at:
             details.append(summary.created_at)
         if summary.category:
-            details.append(f"Category: {summary.category}")
+            details.append(translate("Category: {category}").format(category=summary.category))
         if tags:
             details.append(translate("Tags: ") + ", ".join(tags))
         self.conversation_meta.setText("  ·  ".join(details))
@@ -601,7 +604,9 @@ class ContextVaultWindow(QMainWindow):
                 self, "Duplicate file", translate("This file is already attached to that message.")
             )
         else:
-            self.statusBar().showMessage(f"Stored attachment: {Path(filename).name}")
+            self.statusBar().showMessage(
+                translate("Stored attachment: {filename}").format(filename=Path(filename).name)
+            )
         self.open_selected_item(self.conversation_list.currentItem(), None)
 
     def export_selected_attachments(self) -> None:
@@ -629,7 +634,11 @@ class ContextVaultWindow(QMainWindow):
                 self, "No stored files", translate("This conversation has no stored binary attachments.")
             )
             return
-        self.statusBar().showMessage(f"Exported {len(files)} unique file(s) to {folder}")
+        self.statusBar().showMessage(
+            translate("Exported {count} unique file(s) to {folder}").format(
+                count=len(files), folder=folder
+            )
+        )
 
     def clear_archive(self) -> None:
         """Ask for explicit confirmation before deleting the local archive contents."""
@@ -721,8 +730,12 @@ class ContextVaultWindow(QMainWindow):
                 (result.source, result.conversation_id),
             )
             self.conversation_list.addItem(item)
-        self.results_label.setText(f"Search results · {len(results)} matches")
-        self.statusBar().showMessage(f"{len(results)} matching messages")
+        self.results_label.setText(
+            translate("Search results · {count} matches").format(count=len(results))
+        )
+        self.statusBar().showMessage(
+            translate("{count} matching messages").format(count=len(results))
+        )
 
     def search_archive_semantic(self) -> None:
         query = self.search_input.text().strip()
@@ -751,8 +764,12 @@ class ContextVaultWindow(QMainWindow):
             )
             item.setData(Qt.ItemDataRole.UserRole, (result.source, result.conversation_id))
             self.conversation_list.addItem(item)
-        self.results_label.setText(f"Semantic results · {len(results)} matches")
-        self.statusBar().showMessage(f"{len(results)} semantically related messages")
+        self.results_label.setText(
+            translate("Semantic results · {count} matches").format(count=len(results))
+        )
+        self.statusBar().showMessage(
+            translate("{count} semantically related messages").format(count=len(results))
+        )
 
     def open_selected_item(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
         if current is None:
