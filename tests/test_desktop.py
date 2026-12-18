@@ -4,6 +4,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication
 
 from contextvault.desktop import ContextVaultWindow
+from contextvault.i18n import set_current_language
 from contextvault.models import Conversation, Message
 from contextvault.storage import ArchiveStore
 
@@ -43,6 +44,31 @@ def test_desktop_window_loads_local_archive(tmp_path: Path) -> None:
     assert "Category: Development" in window.conversation_meta.text()
     assert "Tags: Python" in window.conversation_meta.text()
     assert "Window is connected." in window.message_view.toPlainText()
+    window.close()
+    application.processEvents()
+
+
+def test_desktop_language_selector_switches_translation_and_direction(
+    tmp_path: Path,
+) -> None:
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    application = QApplication.instance() or QApplication([])
+    set_current_language("en")
+    window = ContextVaultWindow(tmp_path / "language.sqlite3")
+
+    assert window.language_selector.count() == 7
+    assert window.import_button.text() == "Import archive"
+
+    window.language_selector.setCurrentIndex(window.language_selector.findData("fa"))
+    assert window.import_button.text() == "درون‌ریزی آرشیو"
+    assert application.layoutDirection().name == "RightToLeft"
+
+    window.language_selector.setCurrentIndex(window.language_selector.findData("ja"))
+    assert window.import_button.text() == "アーカイブをインポート"
+    assert application.layoutDirection().name == "LeftToRight"
+
+    window.language_selector.setCurrentIndex(window.language_selector.findData("en"))
+    assert window.import_button.text() == "Import archive"
     window.close()
     application.processEvents()
 
