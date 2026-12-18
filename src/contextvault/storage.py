@@ -101,6 +101,7 @@ class KnowledgeEntrySummary:
 
 @dataclass(slots=True, frozen=True)
 class KnowledgeSourceSummary:
+    source_id: int
     source: str
     external_id: str
     conversation_title: str
@@ -1299,7 +1300,7 @@ class ArchiveStore:
     def list_knowledge_sources(self, entry_id: int) -> list[KnowledgeSourceSummary]:
         with self._connection() as connection:
             rows = connection.execute(
-                """SELECT ks.source, ks.external_id, ks.conversation_title,
+                """SELECT ks.id AS source_id, ks.source, ks.external_id, ks.conversation_title,
                           ks.message_ordinal, m.role AS message_role,
                           m.content AS message_content, ks.message_hash,
                           ks.conversation_id
@@ -1322,7 +1323,7 @@ class ArchiveStore:
                 digest = hashlib.sha256(row["message_content"].encode("utf-8")).hexdigest()
                 source_status = "available" if digest == row["message_hash"] else "message_changed"
             results.append(KnowledgeSourceSummary(
-                source=row["source"], external_id=row["external_id"],
+                source_id=row["source_id"], source=row["source"], external_id=row["external_id"],
                 conversation_title=row["conversation_title"],
                 message_ordinal=None if ordinal < 0 else ordinal,
                 message_role=row["message_role"],
