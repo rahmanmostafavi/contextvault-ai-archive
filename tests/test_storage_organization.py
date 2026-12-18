@@ -125,6 +125,31 @@ def test_version_two_database_is_migrated_to_attachment_schema(tmp_path: Path) -
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
 
 
+def test_version_five_database_is_migrated_to_knowledge_schema(tmp_path: Path) -> None:
+    database = tmp_path / "version-five.sqlite3"
+    store = ArchiveStore(database)
+    store.import_conversations([
+        Conversation(
+            conversation_id="preserved", title="Existing archive", source="chatgpt",
+            messages=[Message(role="user", content="Existing conversation data")],
+        )
+    ])
+    with sqlite3.connect(database) as connection:
+        connection.execute("DROP TABLE knowledge_search")
+        connection.execute("DROP TABLE knowledge_sources")
+        connection.execute("DROP TABLE knowledge_entries")
+        connection.execute("PRAGMA user_version = 5")
+
+    migrated = ArchiveStore(database)
+
+    assert migrated.counts() == (1, 1)
+    assert migrated.list_conversations()[0].title == "Existing archive"
+    assert migrated.list_knowledge_entries() == []
+    assert migrated.verify() == []
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
+
+
 def test_version_three_database_is_migrated_to_attachment_schema(tmp_path: Path) -> None:
     database = tmp_path / "version-three.sqlite3"
     ArchiveStore(database)
