@@ -74,6 +74,41 @@ def test_desktop_language_selector_switches_translation_and_direction(
     application.processEvents()
 
 
+def test_mixed_persian_english_message_keeps_rtl_rendering_when_ui_language_changes(
+    tmp_path: Path,
+) -> None:
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    application = QApplication.instance() or QApplication([])
+    set_current_language("en")
+    database = tmp_path / "mixed-rtl.sqlite3"
+    mixed_text = "سلام ChatGPT — train 2112: OK"
+    ArchiveStore(database).import_conversations(
+        [
+            Conversation(
+                conversation_id="mixed-rtl-1",
+                title="Mixed RTL/LTR",
+                source="chatgpt",
+                messages=[Message(role="user", content=mixed_text)],
+            )
+        ]
+    )
+
+    window = ContextVaultWindow(database)
+    window.conversation_list.setCurrentRow(0)
+    rendered = window.message_view.toHtml()
+    assert 'dir="rtl"' in rendered
+    assert "unicode-bidi:plaintext" in rendered
+    assert mixed_text in window.message_view.toPlainText()
+
+    window.language_selector.setCurrentIndex(window.language_selector.findData("fa"))
+    assert mixed_text in window.message_view.toPlainText()
+    assert 'dir="rtl"' in window.message_view.toHtml()
+
+    window.language_selector.setCurrentIndex(window.language_selector.findData("en"))
+    window.close()
+    application.processEvents()
+
+
 def test_desktop_displays_stored_binary_attachments(tmp_path: Path) -> None:
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     application = QApplication.instance() or QApplication([])
