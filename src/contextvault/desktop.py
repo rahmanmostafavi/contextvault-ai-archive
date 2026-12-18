@@ -353,7 +353,7 @@ class ContextVaultWindow(QMainWindow):
             self,
             translate("Archive Q&A failed"),
             f"Could not answer from the archive.\n\n{error}\n\n"
-            translate("Check that the semantic extra is installed and local Ollama is running."),
+            + translate("Check that the semantic extra is installed and local Ollama is running."),
         )
         self.statusBar().showMessage(translate("Archive Q&A failed"), 5000)
 
