@@ -1,7 +1,7 @@
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog
 
 from contextvault.knowledge_extraction import KnowledgeCandidate
 from contextvault.knowledge_ui import KnowledgeReviewDialog
@@ -35,10 +35,11 @@ def test_knowledge_review_requires_explicit_selection_before_acceptance() -> Non
         for index in range(dialog.candidate_list.count())
     )
 
+    dialog.candidate_list.setCurrentRow(1)
     dialog.candidate_list.item(1).setCheckState(Qt.CheckState.Checked)
     dialog.accept_selected()
 
-    assert dialog.result() == dialog.DialogCode.Accepted
+    assert dialog.result() == QDialog.DialogCode.Accepted
     assert dialog.selected_candidates == [candidates[1]]
     assert "Source messages: 5" in dialog.preview.toPlainText()
 
