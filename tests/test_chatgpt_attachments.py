@@ -83,3 +83,34 @@ def test_chatgpt_import_removes_unsupported_device_placeholder(tmp_path: Path) -
     assert "سلام" in result[0].messages[0].content
     assert "Useful English text: retained" in result[0].messages[0].content
     assert "This block is not supported" not in result[0].messages[0].content
+
+
+def test_chatgpt_import_removes_inline_unsupported_device_placeholder(tmp_path: Path) -> None:
+    source = tmp_path / "conversations.json"
+    source.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "inline-placeholder",
+                    "mapping": {
+                        "node-1": {
+                            "message": {
+                                "author": {"role": "assistant"},
+                                "content": {
+                                    "content_type": "text",
+                                    "parts": [
+                                        "Before placeholder: This block is not supported on your current device yet. After placeholder."
+                                    ],
+                                },
+                            }
+                        }
+                    },
+                }
+            ]
+        ),
+        encoding: "utf-8",
+    )
+
+    result = import_chatgpt(source)
+
+    assert result[0].messages[0].content == "Before placeholder:  After placeholder."
