@@ -21,6 +21,9 @@ LANGUAGE_NAMES = {
 # deliberately fall back to English rather than displaying blank controls.
 _CATALOGS: dict[str, dict[str, str]] = {
     "fa": {
+        "Confidence": "اطمینان",
+        "Source messages": "پیام‌های منبع",
+        "Sources": "منابع",
         "Decision": "تصمیم",
         "Task": "وظیفه",
         "Project": "پروژه",
@@ -144,6 +147,9 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "استخراج در حال انجام است",
     },
     "tr": {
+        "Confidence": "Güven",
+        "Source messages": "Kaynak mesajlar",
+        "Sources": "Kaynaklar",
         "Decision": "Karar",
         "Task": "Görev",
         "Project": "Proje",
@@ -260,6 +266,9 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "Çıkarma devam ediyor",
     },
     "fr": {
+        "Confidence": "Confiance",
+        "Source messages": "Messages sources",
+        "Sources": "Sources",
         "Decision": "Décision",
         "Task": "Tâche",
         "Project": "Projet",
@@ -376,6 +385,9 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "Extraction en cours",
     },
     "es": {
+        "Confidence": "Confianza",
+        "Source messages": "Mensajes de origen",
+        "Sources": "Fuentes",
         "Decision": "Decisión",
         "Task": "Tarea",
         "Project": "Proyecto",
@@ -492,6 +504,9 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "Extracción en curso",
     },
     "zh": {
+        "Confidence": "置信度",
+        "Source messages": "来源消息",
+        "Sources": "来源",
         "Decision": "决策",
         "Task": "任务",
         "Project": "项目",
@@ -608,6 +623,9 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "Extraction in progress": "正在提取",
     },
     "ja": {
+        "Confidence": "信頼度",
+        "Source messages": "参照メッセージ",
+        "Sources": "参照元",
         "Decision": "決定",
         "Task": "タスク",
         "Project": "プロジェクト",
