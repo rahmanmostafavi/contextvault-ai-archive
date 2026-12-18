@@ -50,8 +50,12 @@ def test_widget_translation_is_reversible_and_persian_sets_rtl() -> None:
     assert selector.currentText() == "English"
     assert app.layoutDirection() == Qt.LayoutDirection.RightToLeft
 
+    label.setText("Recent conversations")
+    apply_translations(root, "fa")
+    assert label.text() == "مکالمات اخیر"
+
     apply_translations(root, "en")
-    assert label.text() == "Import archive"
+    assert label.text() == "Recent conversations"
     assert search.placeholderText() == "Search all messages…"
     assert values.currentText() == "Decision"
     assert app.layoutDirection() == Qt.LayoutDirection.LeftToRight
