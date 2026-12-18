@@ -54,7 +54,7 @@ def _render_message_paragraph(paragraph: str) -> str:
     """Render one message paragraph with direction inferred from its first strong character."""
     escaped = html.escape(paragraph)
     first_strong = next((char for char in paragraph if char.isalpha()), "")
-    direction = "rtl" if first_strong and "\\u0590" <= first_strong <= "\\u08ff" else "ltr"
+    direction = "rtl" if first_strong and "\u0590" <= first_strong <= "\u08ff" else "ltr"
     alignment = "right" if direction == "rtl" else "left"
     return (
         f'<p dir="{direction}" style="text-align:{alignment};'
