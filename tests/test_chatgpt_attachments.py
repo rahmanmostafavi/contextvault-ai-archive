@@ -108,7 +108,7 @@ def test_chatgpt_import_removes_inline_unsupported_device_placeholder(tmp_path: 
                 }
             ]
         ),
-        encoding: "utf-8",
+        encoding="utf-8",
     )
 
     result = import_chatgpt(source)
