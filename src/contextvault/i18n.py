@@ -190,7 +190,6 @@ _CATALOGS: dict[str, dict[str, str]] = {
         "No knowledge items": "مورد دانشی وجود ندارد",
         "Knowledge item unavailable": "مورد دانش در دسترس نیست",
         "Delete knowledge item": "حذف مورد دانش",
-        "Delete this knowledge item and its source links? This cannot be undone.": "این مورد دانش و پیوندهای منبع آن حذف شود؟ این عملیات برگشت‌پذیر نیست.",
         "Extracting…": "در حال استخراج…",
         "No knowledge found": "دانشی یافت نشد",
         "Knowledge saved": "دانش ذخیره شد",
