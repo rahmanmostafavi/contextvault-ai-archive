@@ -630,11 +630,11 @@ class ContextVaultWindow(QMainWindow):
                 external_id=self.current_selection[1],
             )
         except (OSError, sqlite3.Error) as exc:
-            QMessageBox.warning(self, translate(translate("Attachment export failed")), str(exc))
+            QMessageBox.warning(self, translate("Attachment export failed"), str(exc))
             return
         if not files:
             QMessageBox.information(
-                self, translate(translate("No stored files")), translate("This conversation has no stored binary attachments.")
+                self, translate("No stored files"), translate("This conversation has no stored binary attachments.")
             )
             return
         self.statusBar().showMessage(
@@ -662,7 +662,7 @@ class ContextVaultWindow(QMainWindow):
         try:
             self.store.clear_archive()
         except (OSError, sqlite3.Error, RuntimeError) as exc:
-            QMessageBox.critical(self, translate(translate("Archive clear failed")), str(exc))
+            QMessageBox.critical(self, translate("Archive clear failed"), str(exc))
             return
         self.current_selection = None
         self.current_database_id = None
@@ -671,7 +671,7 @@ class ContextVaultWindow(QMainWindow):
         self.conversation_meta.setText("Archive cleared.")
         self.message_view.clear()
         self.refresh_conversations()
-        QMessageBox.information(self, translate(translate("Archive cleared")), translate("The local archive has been cleared."))
+        QMessageBox.information(self, translate("Archive cleared"), translate("The local archive has been cleared."))
 
     def import_archive(self) -> None:
         if self.import_worker is not None and self.import_worker.isRunning():
@@ -904,18 +904,18 @@ class ContextVaultWindow(QMainWindow):
         choice.exec()
         clicked = choice.clickedButton()
         if clicked is markdown_button:
-            folder = QFileDialog.getExistingDirectory(self, translate(translate("Choose Markdown export folder")))
+            folder = QFileDialog.getExistingDirectory(self, translate("Choose Markdown export folder"))
             if folder:
                 export_markdown([conversation], Path(folder))
                 self.statusBar().showMessage(f"Markdown exported to {folder}")
         elif clicked is html_button:
-            folder = QFileDialog.getExistingDirectory(self, translate(translate("Choose HTML export folder")))
+            folder = QFileDialog.getExistingDirectory(self, translate("Choose HTML export folder"))
             if folder:
                 export_html([conversation], Path(folder))
                 self.statusBar().showMessage(f"HTML exported to {folder}")
         elif clicked is json_button:
             filename, _ = QFileDialog.getSaveFileName(
-                self, translate(translate("Save JSON archive")), f"{conversation.title}.json", translate(translate("JSON (*.json)"))
+                self, translate("Save JSON archive"), f"{conversation.title}.json", translate("JSON (*.json)")
             )
             if filename:
                 export_json([conversation], Path(filename))
