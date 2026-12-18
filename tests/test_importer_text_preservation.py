@@ -20,7 +20,7 @@ def test_claude_import_preserves_mixed_rtl_ltr_text_and_removes_placeholder(
                     "chat_messages": [
                         {
                             "sender": "human",
-                            "text": f"{mixed_text}\\n{UNSUPPORTED_PLACEHOLDER}\\nخط پایانی",
+                            "text": f"{mixed_text}\n{UNSUPPORTED_PLACEHOLDER}\nخط پایانی",
                         }
                     ],
                 }
@@ -33,7 +33,7 @@ def test_claude_import_preserves_mixed_rtl_ltr_text_and_removes_placeholder(
     conversations = import_claude(source)
 
     assert len(conversations) == 1
-    assert conversations[0].messages[0].content == f"{mixed_text}\\nخط پایانی"
+    assert conversations[0].messages[0].content == f"{mixed_text}\nخط پایانی"
 
 
 def test_chatgpt_import_preserves_mixed_rtl_ltr_text_and_removes_placeholder(
@@ -56,7 +56,7 @@ def test_chatgpt_import_preserves_mixed_rtl_ltr_text_and_removes_placeholder(
                                 "content": {
                                     "content_type": "text",
                                     "parts": [
-                                        f"{mixed_text}\\n{UNSUPPORTED_PLACEHOLDER}\\nپایان پیام"
+                                        f"{mixed_text}\n{UNSUPPORTED_PLACEHOLDER}\nپایان پیام"
                                     ],
                                 },
                             }
@@ -72,7 +72,7 @@ def test_chatgpt_import_preserves_mixed_rtl_ltr_text_and_removes_placeholder(
     conversations = import_chatgpt(source)
 
     assert len(conversations) == 1
-    assert conversations[0].messages[0].content == f"{mixed_text}\\nپایان پیام"
+    assert conversations[0].messages[0].content == f"{mixed_text}\nپایان پیام"
 
 
 def test_placeholder_phrase_inside_a_sentence_is_not_removed(tmp_path: Path) -> None:
