@@ -69,7 +69,7 @@ class ImportWorker(QThread):
             conversation_count, message_count = store.counts()
             self.completed.emit(
                 summary.added, summary.updated, summary.unchanged, conversation_count,
-                f"{message_count} messages",
+                translate("{count} messages").format(count=message_count),
             )
         except (OSError, ValueError, TypeError, sqlite3.Error, RuntimeError) as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
@@ -653,7 +653,7 @@ class ContextVaultWindow(QMainWindow):
             return
         confirmation = QMessageBox.question(
             self, translate("Clear local archive"),
-            "This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?",
+            translate("This permanently deletes all imported conversations, categories, tags, and stored attachments from the local archive.\n\nThis cannot be undone. Continue?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
