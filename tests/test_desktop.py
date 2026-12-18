@@ -61,6 +61,7 @@ def test_desktop_language_selector_switches_translation_and_direction(
 
     window.language_selector.setCurrentIndex(window.language_selector.findData("fa"))
     assert window.import_button.text() == "درون‌ریزی آرشیو"
+    assert window.windowTitle() == "ContextVault — آرشیو مکالمات هوش مصنوعی"
     assert application.layoutDirection().name == "RightToLeft"
 
     window.language_selector.setCurrentIndex(window.language_selector.findData("ja"))
